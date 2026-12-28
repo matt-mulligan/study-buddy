@@ -1,6 +1,6 @@
-# Flashcards
+# Study Buddy
 
-A generic flashcard web app, built with [Nuxt](https://nuxt.com).
+A generic, self-hostable study tool for flashcards and quizzes, built with [Nuxt](https://nuxt.com).
 
 ```bash
 npm install

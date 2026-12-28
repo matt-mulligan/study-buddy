@@ -1,7 +1,7 @@
 <template>
   <main>
-    <h1>Flashcards</h1>
-    <p>Welcome! Your decks will live here soon.</p>
+    <h1>Study Buddy</h1>
+    <p>Welcome! Your study collections will live here soon.</p>
   </main>
 </template>
 
