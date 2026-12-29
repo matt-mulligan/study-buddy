@@ -1,10 +1,15 @@
 # Study Buddy
 
-A generic, self-hostable study tool for flashcards and quizzes, built with [Nuxt](https://nuxt.com).
+A generic, self-hostable study tool for flashcards and quizzes. See the [design doc](docs/design.md).
+
+- `frontend/`: [Nuxt](https://nuxt.com) single-page app
+- `backend/`: [FastAPI](https://fastapi.tiangolo.com) API, served under `/api`
+
+You need Node 24, Python 3.14 and `make`.
 
 ```bash
-npm install
-npm run dev      # http://localhost:3000
-npm run build    # production build
-npm run preview  # serve the production build locally
+make install
+make dev      # app on http://localhost:3000, API docs on http://localhost:8000/api/docs
+make test
+make build
 ```
