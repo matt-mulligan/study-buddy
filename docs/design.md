@@ -19,13 +19,22 @@ Status: draft for review. Nothing described here is built yet.
 
 **What you know is stored separately from how you are tested on it.**
 
-"Hund / dog / der" is entered once. Templates turn it into a flip card, a "der, die or das?" question and a typed answer. Each of those has its own schedule, because recognising a word is easier than recalling it.
+- An **item** is one thing to learn, such as "Hund / dog / der".
+- An **item type** says what an item looks like (its fields) and what can be asked about it (its templates). People define their own; the code has no idea what a "noun" is.
+- A **section** says where an item lives, like a folder.
+
+Each template turns an item into one question. "Hund" is entered once and gives a flip card, a "der, die or das?" question and a typed answer. Each question has its own schedule, because recognising a word is easier than recalling it.
 
 ```
-Collection ──< Item ──────┐
-     │                    ├──< Progress   (one per user + item + template)
-     └─────< Template ────┘
-                          └──< Attempt    (one per answer given)
+Collection ──< Section ──< Section ...      where items live
+     │            └──< Item
+     │
+     └──< Item type ──< Template            what items look like, what is asked
+              └──< Item
+
+Question = Item + Template
+     ├── Progress    one per user and question
+     └── Attempt     one per answer given
 ```
 
 ## Architecture
@@ -45,11 +54,11 @@ study-buddy/
 │   │   ├── schemas.py # request, response and import formats
 │   │   ├── grading/   # one module per exercise type
 │   │   └── services/  # sessions, scheduling, import
+│   ├── examples/      # sample collections
 │   ├── migrations/
 │   ├── tests/
 │   ├── study.toml     # site settings
 │   └── pyproject.toml
-├── examples/          # sample collections
 ├── docs/
 └── vercel.json        # sends /api/* to the backend, the rest to the frontend
 ```
@@ -81,8 +90,28 @@ One row, created at setup. Owned data points to it from the start, so more users
 | `user_id` | FK | Owner |
 | `key` | text | Stable name used by import, unique per user, e.g. `german-a1` |
 | `name`, `description` | text | |
-| `fields` | jsonb | Ordered field definitions, see below |
 | `settings` | jsonb | Overrides, e.g. new questions per day |
+
+The collection is the unit that is imported, exported and shared. The daily limit covers the whole collection, whichever section is studied.
+
+### sections
+
+| Column | Type | Notes |
+|---|---|---|
+| `collection_id` | FK | |
+| `parent_id` | FK | Another section in the same collection. Null at the top level |
+| `key`, `name` | text | `key` is unique among its siblings |
+| `position` | integer | Display order |
+
+Sections nest to any depth, e.g. `verbs/sports`. Studying a section includes everything below it. They are optional.
+
+### item_types
+
+| Column | Type | Notes |
+|---|---|---|
+| `collection_id` | FK | |
+| `key`, `name` | text | `key` is unique per collection, e.g. `verb` |
+| `fields` | jsonb | Ordered field definitions, see below |
 
 A field definition has:
 
@@ -94,30 +123,37 @@ A field definition has:
 | `choices` | For `choice` only, e.g. `["der", "die", "das"]` |
 | `lang` | Optional language code, used for pronunciation and spellcheck |
 
+**Basic type:** a collection that defines no item types gets one called `basic`, with required `front` and `back` text fields and one flip template. It is copied in as an ordinary item type, so it can be edited like any other.
+
+Fields and templates can be added later without affecting progress. An item's type cannot be changed once it is created.
+
 ### items
 
 | Column | Type | Notes |
 |---|---|---|
 | `collection_id` | FK | |
+| `item_type_id` | FK | Must belong to the same collection |
+| `section_id` | FK | Null when not in a section |
 | `key` | text | Stable name used by import, unique per collection |
-| `values` | jsonb | Checked against the collection's `fields` on every write |
-| `tags` | text[] | e.g. `noun`, `chapter-3` |
+| `values` | jsonb | Checked against the item type's `fields` on every write |
+| `tags` | text[] | For anything that cuts across sections, e.g. `irregular`, `chapter-3` |
 | `suspended` | boolean | Hidden from review without losing progress |
+
+An item lives in one section. Moving it keeps its progress.
 
 ### templates
 
 | Column | Type | Notes |
 |---|---|---|
-| `collection_id` | FK | |
-| `key`, `name` | text | `key` is unique per collection |
+| `item_type_id` | FK | |
+| `key`, `name` | text | `key` is unique per item type |
 | `type` | text | `flip`, `choice` or `typed` |
 | `prompt` | text | Text with placeholders, e.g. `{{word}}` |
 | `answer` | text | Key of the field holding the answer |
 | `options` | jsonb | Settings for the type, see below |
-| `tags` | text[] | Optional: only use items with one of these tags |
 | `enabled` | boolean | |
 
-A template skips any item that has no value for a field it uses. Verbs have no gender, so they never get the gender question.
+A template skips any item that has no value for a field it uses. A noun with no plural never gets the plural question.
 
 ### progress
 
@@ -132,8 +168,8 @@ Review and lapse counts are not part of that state. They come from `attempts`.
 | Column | Type | Notes |
 |---|---|---|
 | `user_id`, `item_id`, `template_id` | FK | |
-| `rating` | text | `again`, `hard`, `good` or `easy` |
-| `correct` | boolean | Null for flip cards, which are self-rated |
+| `result` | text | `wrong`, `partial` or `right`, for every exercise type |
+| `rating` | text | What the scheduler was given: `again`, `hard` or `good` |
 | `response` | text | What was typed or chosen |
 | `duration_ms` | integer | |
 
@@ -141,17 +177,29 @@ Attempts are append-only. They supply the stats, and allow progress to be rebuil
 
 ## Exercise types
 
-| Type | How it works | Rating |
+| Type | How it works | Who decides the result |
 |---|---|---|
-| `flip` | Show the prompt, reveal the answer | You choose again, hard, good or easy |
-| `choice` | Pick from several options | Right is `good`, wrong is `again` |
-| `typed` | Type the answer | Right is `good`, wrong is `again`, with an "I was right" override |
+| `flip` | Show the prompt, reveal the answer | You do |
+| `choice` | Pick from several options | The app: `right` or `wrong` only |
+| `typed` | Type the answer | The app, which suggests `partial` for a near miss. You can change it |
+
+### Results
+
+| Button | Key | Result | Rating | Meaning |
+|---|---|---|---|---|
+| Didn't know it | 1 | `wrong` | `again` | Wrong, or no idea |
+| Partially knew it | 2 | `partial` | `hard` | Had the idea but not all of it, such as the spelling |
+| Nailed it | 3 | `right` | `good` | Completely right |
+
+The scheduler treats `hard` as a success and would make the gap longer, which is too generous for a partial answer. So **a partial answer never makes the gap longer**: the next review is the scheduler's date or the previous gap repeated, whichever is sooner. Questions still being learned have no previous gap to repeat, so they use the scheduler's date.
+
+The scheduler's `easy` rating is not used.
 
 **Wrong options for `choice`** come from the first of these that applies:
 
 1. A field on the item, named in `options.from`, for hand-written questions
 2. The answer field's `choices`, such as der/die/das
-3. Answers from other items in the collection, preferring items that share a tag
+3. Answers from other items of the same type, preferring those in the same section, then those sharing a tag
 
 With fewer than two distinct options, the question falls back to `flip`.
 
@@ -161,10 +209,15 @@ New types are added as a frontend component plus a backend grading module. The d
 
 ## Review session
 
-1. Gather due questions, then new ones up to the daily limit.
+1. Gather due questions from the chosen collection or section, including everything below it, then new ones up to the daily limit.
 2. Keep questions about the same item apart, so one does not give away another.
 3. After each answer, save the attempt and the new progress together.
-4. Bring `again` questions back later in the same session.
+4. Bring questions back in the same session, depending on the result:
+   - `wrong`: after about 5 more questions, or at the end if fewer remain
+   - `partial`: once more at the end
+   - `right`: finished
+
+When a question already in long-term review is repeated after a `partial`, the repeat is practice. It is saved as an attempt, but only a `wrong` answer changes the schedule.
 
 Grading and scheduling happen in the backend. For `choice` and `typed`, the correct answer is only sent to the browser after a response. Every answer is saved immediately, so a session can start on a phone and finish on a desktop.
 
@@ -179,37 +232,82 @@ A collection is one JSON file:
   "version": 1,
   "key": "german-a1",
   "name": "German A1",
-  "fields": [
-    { "key": "word", "label": "German", "type": "text", "required": true, "lang": "de" },
-    { "key": "meaning", "label": "English", "type": "list", "required": true },
-    { "key": "gender", "label": "Gender", "type": "choice", "choices": ["der", "die", "das"] }
+  "itemTypes": [
+    {
+      "key": "noun",
+      "name": "Noun",
+      "fields": [
+        { "key": "word", "label": "German", "type": "text", "required": true, "lang": "de" },
+        { "key": "meaning", "label": "English", "type": "list", "required": true },
+        { "key": "gender", "label": "Gender", "type": "choice", "choices": ["der", "die", "das"], "required": true }
+      ],
+      "templates": [
+        { "key": "recognise", "name": "German to English", "type": "flip", "prompt": "{{word}}", "answer": "meaning" },
+        { "key": "recall", "name": "English to German", "type": "typed", "prompt": "{{meaning}}", "answer": "word", "options": { "caseSensitive": true } },
+        { "key": "gender", "name": "Gender", "type": "choice", "prompt": "___ {{word}}", "answer": "gender" }
+      ]
+    },
+    {
+      "key": "rule",
+      "name": "Grammar rule",
+      "fields": [
+        { "key": "question", "label": "Question", "type": "text", "required": true },
+        { "key": "explanation", "label": "Explanation", "type": "text", "required": true }
+      ],
+      "templates": [
+        { "key": "explain", "name": "Explain the rule", "type": "flip", "prompt": "{{question}}", "answer": "explanation" }
+      ]
+    }
   ],
-  "templates": [
-    { "key": "recognise", "name": "German to English", "type": "flip", "prompt": "{{word}}", "answer": "meaning" },
-    { "key": "recall", "name": "English to German", "type": "typed", "prompt": "{{meaning}}", "answer": "word", "options": { "caseSensitive": true } },
-    { "key": "gender", "name": "Gender", "type": "choice", "prompt": "___ {{word}}", "answer": "gender" }
+  "sections": [
+    { "path": "nouns", "name": "Nouns" },
+    { "path": "nouns/animals", "name": "Animals" },
+    { "path": "grammar", "name": "Grammar" },
+    { "path": "grammar/rules", "name": "Rules" }
   ],
   "items": [
-    { "key": "hund", "values": { "word": "Hund", "meaning": ["dog"], "gender": "der" }, "tags": ["noun", "animals"] },
-    { "key": "laufen", "values": { "word": "laufen", "meaning": ["to run", "to walk"] }, "tags": ["verb"] }
+    { "key": "hund", "type": "noun", "section": "nouns/animals", "values": { "word": "Hund", "meaning": ["dog"], "gender": "der" } },
+    { "key": "verb-second", "type": "rule", "section": "grammar/rules", "values": { "question": "Where does the verb go in a main clause?", "explanation": "In second position" }, "tags": ["word-order"] }
   ]
 }
 ```
 
-One-off quiz questions use the same format:
+- `sections` is optional and sets names and order. A path used by an item but not listed is created, named after its key.
+- `type` can be left out when the collection has only one item type.
+
+The smallest useful collection has no item types or sections, so it uses the basic type:
+
+```json
+{
+  "version": 1,
+  "key": "chemistry",
+  "name": "Chemistry",
+  "items": [
+    { "key": "gold", "values": { "front": "Symbol for gold", "back": "Au" } }
+  ]
+}
+```
+
+One-off quiz questions are another item type:
 
 ```json
 {
   "version": 1,
   "key": "capitals-quiz",
   "name": "Capitals quiz",
-  "fields": [
-    { "key": "question", "label": "Question", "type": "text", "required": true },
-    { "key": "answer", "label": "Answer", "type": "text", "required": true },
-    { "key": "wrong", "label": "Wrong options", "type": "list" }
-  ],
-  "templates": [
-    { "key": "quiz", "name": "Quiz", "type": "choice", "prompt": "{{question}}", "answer": "answer", "options": { "from": "wrong" } }
+  "itemTypes": [
+    {
+      "key": "question",
+      "name": "Question",
+      "fields": [
+        { "key": "question", "label": "Question", "type": "text", "required": true },
+        { "key": "answer", "label": "Answer", "type": "text", "required": true },
+        { "key": "wrong", "label": "Wrong options", "type": "list" }
+      ],
+      "templates": [
+        { "key": "quiz", "name": "Quiz", "type": "choice", "prompt": "{{question}}", "answer": "answer", "options": { "from": "wrong" } }
+      ]
+    }
   ],
   "items": [
     { "key": "australia", "values": { "question": "What is the capital of Australia?", "answer": "Canberra", "wrong": ["Sydney", "Melbourne", "Perth"] } }
@@ -217,12 +315,12 @@ One-off quiz questions use the same format:
 }
 ```
 
-CSV import adds items to an existing collection: one column per field, plus `key` and `tags`. Lists are separated by `|`.
+CSV import adds items of one type to an existing collection: one column per field, plus `key`, `section` and `tags`. Lists are separated by `|`.
 
 ### Import rules
 
 - Show a preview of what will be added and changed before saving anything.
-- Match on `key`. Matching items are updated and keep their progress.
+- Match on `key`. Matching items are updated and keep their progress, even if their section changes. A changed item type is an error.
 - The file wins over in-app edits for the items it contains.
 - Never delete. Items missing from the file are left alone and listed in the preview.
 - Save everything or nothing. Errors name the item and field.
@@ -235,11 +333,11 @@ Export produces the same JSON, so it also works as a content backup. It does not
 |---|---|
 | Site name, theme colours, time zone, default daily limit, enabled exercise types | `backend/study.toml` |
 | `DATABASE_URL`, `APP_PASSWORD`, `SESSION_SECRET` | Environment variables |
-| Fields, templates and collection settings | Database, through import or the app |
+| Sections, item types, templates and collection settings | Database, through import or the app |
 
 The frontend reads the settings it needs from `GET /api/config`, so there is only one file to edit.
 
-No subject-specific content or logic belongs in the source. Sample collections live in `examples/`.
+No subject-specific content or logic belongs in the source. Sample collections live in `backend/examples/`, because Vercel packages the backend from its own folder.
 
 ## Technical choices
 
@@ -249,7 +347,7 @@ No subject-specific content or logic belongs in the source. Sample collections l
 | Backend | FastAPI on Python 3.14 |
 | Database | Postgres; Neon suggested, any Postgres should work |
 | Database access | SQLAlchemy, with Alembic for migrations |
-| Validation | Pydantic, including models built from each collection's `fields` |
+| Validation | Pydantic, plus checks of each item against its type's `fields` |
 | Scheduling | `fsrs` (Python) |
 | Login | One password and a signed session cookie |
 | Tests | pytest for the backend, Vitest for the frontend |
@@ -266,7 +364,7 @@ The database and backend should be in the same region. Prompts and answers are s
 2. **Study loop:** flip cards served by the backend from an example file, no database
 3. **Persistence:** database, login, JSON import, scheduling
 4. **More exercises:** multiple choice and typed answers
-5. **Editing:** create and edit collections and items in the app, CSV import, export
+5. **Editing:** create and edit collections, sections, item types and items in the app, CSV import, export
 6. **Sharing:** Deploy to Vercel button, Docker Compose, setup guide, licence
 7. **Later:** stats, home screen install, pronunciation, scored tests, several users
 
