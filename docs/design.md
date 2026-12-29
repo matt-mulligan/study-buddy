@@ -67,6 +67,7 @@ study-buddy/
 - **The frontend is a static single-page app** (`ssr: false`). Everything is behind a login, so rendering pages on a server adds little and would mean a second server passing cookies along.
 - **One domain.** The browser calls `/api` on the same address, so there is no cross-origin setup. In development, Nuxt passes `/api` to the local backend.
 - **One set of types.** TypeScript types are generated from FastAPI's OpenAPI description. CI fails if they are out of date.
+- **Locked by default.** A route is only reachable without a login if it is on a short list in `main.py`.
 - **The backend keeps nothing in memory between requests**, because it runs as Vercel Functions.
 
 ### Hosting
@@ -77,11 +78,15 @@ A Docker Compose file will run the frontend, backend and Postgres together, for 
 
 ## Data model
 
-Every table also has `id` (UUID), `created_at` and `updated_at`, except `attempts`, which are never edited and have no `updated_at`.
+Every table also has `id` (UUID), `created_at` and `updated_at`, except `attempts`, which are never edited and have no `updated_at`. Tables are added by the build step that first needs them.
 
 ### users
 
 One row, created at setup. Owned data points to it from the start, so more users can be added without restructuring.
+
+### login_attempts
+
+Wrong passwords, by network address. Has no `updated_at`.
 
 ### collections
 
@@ -372,9 +377,11 @@ No subject-specific content or logic belongs in the source. Sample collections l
 | Login | One password and a signed session cookie |
 | Tests | pytest for the backend, Vitest for the frontend |
 
-Every API route requires login, except login, `/api/config` and `/api/health`. The frontend's files are public but contain no study data. The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`. Login attempts are rate limited using a small database table, since nothing is kept in memory.
+Every API route requires login, except login, logout, `/api/config` and `/api/health`. This includes the API docs. The frontend's files are public but contain no study data. The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`. It lasts 90 days, and changing the password or `SESSION_SECRET` logs out every device. If either is missing, nobody can log in.
 
-Migrations are run as a deliberate step, not on every deploy, so a preview deployment cannot change the live database.
+After 5 wrong passwords in 15 minutes, an address has to wait. Wrong attempts are kept in a small database table for a day, since nothing is kept in memory.
+
+Migrations run during each deploy, against that deploy's own database. Each preview branch gets its own copy of the database, so it cannot change the live one. If a migration fails, the deploy stops. The old version keeps running while a migration is applied, so migrations must not break it.
 
 The database and backend should be in the same region. Prompts and answers are shown as plain text, never as HTML, because collections may come from other people.
 
@@ -382,7 +389,7 @@ The database and backend should be in the same region. Prompts and answers are s
 
 1. **Split and prove hosting:** move Nuxt into `frontend/`, add a FastAPI `/api/health`, and confirm both work on the live domain and in the chosen region
 2. **Study loop:** flip cards served by the backend from an example file, no database
-3. **Persistence:** database, login, JSON import, scheduling
+3. **Persistence**, in three parts: database and login; JSON import; saved progress and scheduling
 4. **More exercises:** multiple choice and typed answers
 5. **Editing:** create and edit collections, sections, item types and items in the app, CSV import, export
 6. **Sharing:** Deploy to Vercel button, Docker Compose, setup guide, licence

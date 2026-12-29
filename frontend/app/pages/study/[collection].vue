@@ -2,9 +2,9 @@
 import type { Phrase, Result, StudySession } from '~/types'
 
 const route = useRoute()
-const { data, error, status, refresh } = useFetch<StudySession>(
+const { data, error, status, refresh } = useApi<StudySession>(
   () => `/api/collections/${encodeURIComponent(String(route.params.collection))}/session`,
-  { query: { section: route.query.section }, lazy: true, cache: 'no-store', key: route.fullPath },
+  { query: { section: route.query.section }, key: route.fullPath },
 )
 const {
   current, revealed, finished, total, counts, turn, multiPart, marks, allMarked,

@@ -1,14 +1,9 @@
 from random import Random
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app.main import app
 from app.schemas import Question
 from app.services.questions import SIBLING_GAP, pick_session
-
-client = TestClient(app)
-
 
 def make(item, template):
     return Question(
@@ -30,19 +25,19 @@ def test_one_item_still_gives_every_question():
     assert len(pick_session([make("a", t) for t in "xyz"], 20)) == 3
 
 
-def test_collections_endpoint():
+def test_collections_endpoint(client):
     german = next(c for c in client.get("/api/collections").json() if c["key"] == "german-basics")
     assert [s["name"] for s in german["sections"]] == ["Nouns", "Verbs", "Grammar"]
     assert german["questionCount"] == sum(s["questionCount"] for s in german["sections"])
 
 
-def test_session_for_a_section():
+def test_session_for_a_section(client):
     body = client.get("/api/collections/german-basics/session", params={"section": "verbs/sports"}).json()
     assert body["title"] == "Sports"
     assert {q["itemKey"] for q in body["questions"]} == {"laufen", "schwimmen", "spielen", "werfen"}
 
 
-def test_session_limit():
+def test_session_limit(client):
     url = "/api/collections/german-basics/session"
     assert len(client.get(url).json()["questions"]) == 20
     assert len(client.get(url, params={"limit": 3}).json()["questions"]) == 3
@@ -50,5 +45,5 @@ def test_session_limit():
 
 
 @pytest.mark.parametrize("url", ["/api/collections/nope/session", "/api/collections/german-basics/session?section=nope"])
-def test_unknown_is_404(url):
+def test_unknown_is_404(client, url):
     assert client.get(url).status_code == 404

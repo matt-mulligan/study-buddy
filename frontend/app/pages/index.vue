@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import type { CollectionSummary } from '~/types'
 
-const { data: collections, error, refresh } = useFetch<CollectionSummary[]>('/api/collections', { lazy: true })
+const { data: collections, error, refresh } = useApi<CollectionSummary[]>('/api/collections')
+
+async function logOut() {
+  await $fetch('/api/logout', { method: 'POST' })
+  await navigateTo('/login')
+}
 </script>
 
 <template>
   <main class="page">
-    <h1>Study Buddy</h1>
+    <div class="top">
+      <h1>Study Buddy</h1>
+      <button type="button" class="button" @click="logOut">Log out</button>
+    </div>
 
     <div v-if="error" role="alert" class="message">
       <p>Your collections could not be loaded.</p>
@@ -34,6 +42,13 @@ const { data: collections, error, refresh } = useFetch<CollectionSummary[]>('/ap
 </template>
 
 <style scoped>
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
 .message {
   margin-top: 1.5rem;
 }
