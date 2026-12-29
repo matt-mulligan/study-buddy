@@ -2,6 +2,7 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-12-29',
   // Everything sits behind a login, so the frontend is a static single-page app.
   ssr: false,
+  css: ['~/assets/css/main.css'],
   app: {
     head: {
       title: 'Study Buddy',

@@ -10,6 +10,7 @@ You need Node 24, Python 3.14 and `make`.
 ```bash
 make install
 make dev      # app on http://localhost:3000, API docs on http://localhost:8000/api/docs
-make test
+make types    # after changing the API
+make -j test
 make build
 ```

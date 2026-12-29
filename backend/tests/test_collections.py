@@ -1,0 +1,106 @@
+import copy
+
+import pytest
+from pydantic import ValidationError
+
+from app.schemas import Collection
+from app.services.collections import EXAMPLES, all_collections, summarise
+from app.services.questions import questions_for
+
+SAMPLE = {
+    "version": 1,
+    "key": "sample",
+    "name": "Sample",
+    "itemTypes": [
+        {
+            "key": "noun",
+            "name": "Noun",
+            "fields": [
+                {"key": "word", "label": "Word", "required": True, "lang": "de"},
+                {"key": "meaning", "label": "Meaning", "type": "list", "required": True},
+                {"key": "gender", "label": "Gender", "type": "choice", "choices": ["der", "die", "das"]},
+                {"key": "plural", "label": "Plural"},
+            ],
+            "templates": [
+                {"key": "recognise", "name": "Recognise", "type": "flip", "prompt": "{{word}}", "answer": "meaning"},
+                {"key": "plural", "name": "Plural", "type": "flip", "prompt": "Plural of {{word}}", "answer": "plural"},
+                {"key": "gender", "name": "Gender", "type": "choice", "prompt": "{{word}}", "answer": "gender"},
+            ],
+        }
+    ],
+    "items": [
+        {"key": "hund", "section": "a/b", "values": {"word": "Hund", "meaning": ["dog", "hound"], "plural": "Hunde"}},
+        {"key": "milch", "section": "a", "values": {"word": "Milch", "meaning": ["milk"]}},
+        {"key": "ei", "section": "ab", "values": {"word": "Ei", "meaning": ["egg"]}},
+    ],
+}
+
+
+def ids(collection, section=None):
+    return [q.id for q in questions_for(collection, section)]
+
+
+@pytest.mark.parametrize("path", sorted(EXAMPLES.glob("*.json")), ids=lambda p: p.stem)
+def test_examples_are_valid(path):
+    collection = Collection.model_validate_json(path.read_text(encoding="utf-8"))
+    assert collection.key == path.stem
+    assert questions_for(collection)
+
+
+def test_example_keys_do_not_clash():
+    assert len(all_collections()) == len(list(EXAMPLES.glob("*.json"))) > 0
+
+
+def test_questions_skip_missing_values_and_unsupported_types():
+    assert ids(Collection.model_validate(SAMPLE)) == ["hund:recognise", "hund:plural", "milch:recognise", "ei:recognise"]
+
+
+def test_question_text_and_language():
+    recognise, plural, *_ = questions_for(Collection.model_validate(SAMPLE))
+    assert (recognise.prompt, recognise.prompt_lang, recognise.answer) == ("Hund", "de", "dog, hound")
+    assert (plural.prompt, plural.prompt_lang) == ("Plural of Hund", None)
+
+
+def test_section_includes_everything_below_but_not_similar_names():
+    collection = Collection.model_validate(SAMPLE)
+    assert ids(collection, "a") == ["hund:recognise", "hund:plural", "milch:recognise"]
+    assert ids(collection, "a/b") == ["hund:recognise", "hund:plural"]
+
+
+def test_summary_builds_the_section_tree():
+    summary = summarise(Collection.model_validate(SAMPLE))
+    assert [(s.path, s.question_count) for s in summary.sections] == [("a", 3), ("ab", 1)]
+    assert [s.path for s in summary.sections[0].children] == ["a/b"]
+
+
+def test_basic_type_is_used_when_none_are_defined():
+    collection = Collection.model_validate(
+        {"version": 1, "key": "c", "name": "C", "items": [{"key": "gold", "values": {"front": "Gold", "back": "Au"}}]}
+    )
+    assert ids(collection) == ["gold:card"]
+
+
+def change(path, value):
+    data = copy.deepcopy(SAMPLE)
+    target = data
+    for step in path[:-1]:
+        target = target[step]
+    target[path[-1]] = value
+    return data
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "message"),
+    [
+        (("items", 0, "values"), {"word": "Hund"}, "item 'hund': field 'meaning' is required"),
+        (("items", 0, "values", "meaning"), "dog", "item 'hund': field 'meaning' must be a list"),
+        (("items", 0, "values", "gender"), "dat", "item 'hund': field 'gender' must be one of der, die, das"),
+        (("items", 0, "values", "wrod"), "x", "item 'hund': there is no field 'wrod'"),
+        (("items", 0, "type"), "verb", "item 'hund': there is no item type 'verb'"),
+        (("items", 1, "key"), "hund", "item 'hund' appears more than once"),
+        (("itemTypes", 0, "templates", 0, "prompt"), "{{wrod}}", "template 'recognise': there is no field 'wrod'"),
+    ],
+)
+def test_mistakes_are_named(path, value, message):
+    with pytest.raises(ValidationError, match=message):
+        Collection.model_validate(change(path, value))

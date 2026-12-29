@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "key": "world-capitals",
+  "name": "World capitals",
+  "description": "Fifteen capital cities",
+  "items": [
+    {"key": "australia", "values": {"front": "Capital of Australia", "back": "Canberra"}},
+    {"key": "brazil", "values": {"front": "Capital of Brazil", "back": "Brasília"}},
+    {"key": "canada", "values": {"front": "Capital of Canada", "back": "Ottawa"}},
+    {"key": "egypt", "values": {"front": "Capital of Egypt", "back": "Cairo"}},
+    {"key": "france", "values": {"front": "Capital of France", "back": "Paris"}},
+    {"key": "germany", "values": {"front": "Capital of Germany", "back": "Berlin"}},
+    {"key": "india", "values": {"front": "Capital of India", "back": "New Delhi"}},
+    {"key": "japan", "values": {"front": "Capital of Japan", "back": "Tokyo"}},
+    {"key": "kenya", "values": {"front": "Capital of Kenya", "back": "Nairobi"}},
+    {"key": "mexico", "values": {"front": "Capital of Mexico", "back": "Mexico City"}},
+    {"key": "morocco", "values": {"front": "Capital of Morocco", "back": "Rabat"}},
+    {"key": "new-zealand", "values": {"front": "Capital of New Zealand", "back": "Wellington"}},
+    {"key": "norway", "values": {"front": "Capital of Norway", "back": "Oslo"}},
+    {"key": "turkey", "values": {"front": "Capital of Turkey", "back": "Ankara"}},
+    {"key": "vietnam", "values": {"front": "Capital of Vietnam", "back": "Hanoi"}}
+  ]
+}

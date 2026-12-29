@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "key": "german-basics",
+  "name": "German basics",
+  "description": "First nouns, verbs and grammar rules",
+  "itemTypes": [
+    {
+      "key": "noun",
+      "name": "Noun",
+      "fields": [
+        {
+          "key": "word",
+          "label": "German",
+          "type": "text",
+          "required": true,
+          "lang": "de"
+        },
+        {
+          "key": "meaning",
+          "label": "English",
+          "type": "list",
+          "required": true
+        },
+        {
+          "key": "gender",
+          "label": "Gender",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            "der",
+            "die",
+            "das"
+          ]
+        },
+        {
+          "key": "plural",
+          "label": "Plural",
+          "type": "text",
+          "lang": "de"
+        }
+      ],
+      "templates": [
+        {
+          "key": "recognise",
+          "name": "German to English",
+          "type": "flip",
+          "prompt": "{{word}}",
+          "answer": "meaning"
+        },
+        {
+          "key": "recall",
+          "name": "English to German",
+          "type": "flip",
+          "prompt": "{{meaning}}",
+          "answer": "word"
+        },
+        {
+          "key": "plural",
+          "name": "Plural",
+          "type": "flip",
+          "prompt": "Plural of {{word}}",
+          "answer": "plural"
+        },
+        {
+          "key": "gender",
+          "name": "Gender",
+          "type": "choice",
+          "prompt": "___ {{word}}",
+          "answer": "gender"
+        }
+      ]
+    },
+    {
+      "key": "verb",
+      "name": "Verb",
+      "fields": [
+        {
+          "key": "word",
+          "label": "German",
+          "type": "text",
+          "required": true,
+          "lang": "de"
+        },
+        {
+          "key": "meaning",
+          "label": "English",
+          "type": "list",
+          "required": true
+        },
+        {
+          "key": "participle",
+          "label": "Past participle",
+          "type": "text",
+          "required": true,
+          "lang": "de"
+        }
+      ],
+      "templates": [
+        {
+          "key": "recognise",
+          "name": "German to English",
+          "type": "flip",
+          "prompt": "{{word}}",
+          "answer": "meaning"
+        },
+        {
+          "key": "recall",
+          "name": "English to German",
+          "type": "flip",
+          "prompt": "{{meaning}}",
+          "answer": "word"
+        },
+        {
+          "key": "participle",
+          "name": "Past participle",
+          "type": "flip",
+          "prompt": "Past participle of {{word}}",
+          "answer": "participle"
+        }
+      ]
+    },
+    {
+      "key": "rule",
+      "name": "Grammar rule",
+      "fields": [
+        {
+          "key": "question",
+          "label": "Question",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "explanation",
+          "label": "Explanation",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "templates": [
+        {
+          "key": "explain",
+          "name": "Explain the rule",
+          "type": "flip",
+          "prompt": "{{question}}",
+          "answer": "explanation"
+        }
+      ]
+    }
+  ],
+  "sections": [
+    {
+      "path": "nouns",
+      "name": "Nouns"
+    },
+    {
+      "path": "nouns/animals",
+      "name": "Animals"
+    },
+    {
+      "path": "nouns/food",
+      "name": "Food"
+    },
+    {
+      "path": "verbs",
+      "name": "Verbs"
+    },
+    {
+      "path": "verbs/sports",
+      "name": "Sports"
+    },
+    {
+      "path": "verbs/food",
+      "name": "Food"
+    },
+    {
+      "path": "grammar",
+      "name": "Grammar"
+    },
+    {
+      "path": "grammar/rules",
+      "name": "Rules"
+    }
+  ],
+  "items": [
+    {"key": "hund", "type": "noun", "section": "nouns/animals", "values": {"word": "Hund", "meaning": ["dog"], "gender": "der", "plural": "Hunde"}},
+    {"key": "katze", "type": "noun", "section": "nouns/animals", "values": {"word": "Katze", "meaning": ["cat"], "gender": "die", "plural": "Katzen"}},
+    {"key": "pferd", "type": "noun", "section": "nouns/animals", "values": {"word": "Pferd", "meaning": ["horse"], "gender": "das", "plural": "Pferde"}},
+    {"key": "vogel", "type": "noun", "section": "nouns/animals", "values": {"word": "Vogel", "meaning": ["bird"], "gender": "der", "plural": "Vögel"}},
+    {"key": "apfel", "type": "noun", "section": "nouns/food", "values": {"word": "Apfel", "meaning": ["apple"], "gender": "der", "plural": "Äpfel"}},
+    {"key": "brot", "type": "noun", "section": "nouns/food", "values": {"word": "Brot", "meaning": ["bread"], "gender": "das", "plural": "Brote"}},
+    {"key": "banane", "type": "noun", "section": "nouns/food", "values": {"word": "Banane", "meaning": ["banana"], "gender": "die", "plural": "Bananen"}},
+    {"key": "ei", "type": "noun", "section": "nouns/food", "values": {"word": "Ei", "meaning": ["egg"], "gender": "das", "plural": "Eier"}},
+    {"key": "milch", "type": "noun", "section": "nouns/food", "values": {"word": "Milch", "meaning": ["milk"], "gender": "die"}},
+    {"key": "laufen", "type": "verb", "section": "verbs/sports", "values": {"word": "laufen", "meaning": ["to run", "to walk"], "participle": "gelaufen"}},
+    {"key": "schwimmen", "type": "verb", "section": "verbs/sports", "values": {"word": "schwimmen", "meaning": ["to swim"], "participle": "geschwommen"}},
+    {"key": "spielen", "type": "verb", "section": "verbs/sports", "values": {"word": "spielen", "meaning": ["to play"], "participle": "gespielt"}},
+    {"key": "werfen", "type": "verb", "section": "verbs/sports", "values": {"word": "werfen", "meaning": ["to throw"], "participle": "geworfen"}},
+    {"key": "essen", "type": "verb", "section": "verbs/food", "values": {"word": "essen", "meaning": ["to eat"], "participle": "gegessen"}},
+    {"key": "kochen", "type": "verb", "section": "verbs/food", "values": {"word": "kochen", "meaning": ["to cook"], "participle": "gekocht"}},
+    {"key": "trinken", "type": "verb", "section": "verbs/food", "values": {"word": "trinken", "meaning": ["to drink"], "participle": "getrunken"}},
+    {"key": "verb-second", "type": "rule", "section": "grammar/rules", "values": {"question": "Where does the verb go in a main clause?", "explanation": "In second position: Heute spiele ich Tennis."}},
+    {"key": "verb-last", "type": "rule", "section": "grammar/rules", "values": {"question": "Where does the verb go in a clause starting with \"weil\"?", "explanation": "At the end: …, weil ich müde bin."}},
+    {"key": "noun-capitals", "type": "rule", "section": "grammar/rules", "values": {"question": "Which German words always start with a capital letter?", "explanation": "All nouns, wherever they are in the sentence."}},
+    {"key": "nicht-kein", "type": "rule", "section": "grammar/rules", "values": {"question": "When do you use \"kein\" instead of \"nicht\"?", "explanation": "To negate a noun with \"ein\" or no article: Ich habe keinen Hund."}}
+  ]
+}

@@ -1,0 +1,9 @@
+import type { components } from './api'
+
+type Schemas = components['schemas']
+
+export type CollectionSummary = Schemas['CollectionSummary']
+export type SectionSummary = Schemas['SectionSummary']
+export type Question = Schemas['Question']
+export type StudySession = Schemas['StudySession']
+export type Result = 'wrong' | 'partial' | 'right'

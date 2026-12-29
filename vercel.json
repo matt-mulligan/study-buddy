@@ -5,7 +5,8 @@
     "frontend": {
       "root": "frontend/",
       "framework": "nuxtjs",
-      "buildCommand": "npm run build"
+      "buildCommand": "npm run build",
+      "rewrites": [{ "source": "/((?!_nuxt/).*)", "destination": "/200.html" }]
     },
     "backend": {
       "root": "backend/",
