@@ -16,6 +16,9 @@ SectionPath = Annotated[
     StringConstraints(pattern=r"^[a-z0-9]+([-_][a-z0-9]+)*(/[a-z0-9]+([-_][a-z0-9]+)*)*$"),
 ]
 ExerciseType = Literal["flip", "choice", "typed"]
+Lang = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z]{2,3}(-[a-zA-Z0-9]+)*$")]
+
+MAX_PARTS = 6
 
 
 class Schema(BaseModel):
@@ -31,7 +34,7 @@ class FieldDef(Schema):
     type: Literal["text", "choice", "list"] = "text"
     required: bool = False
     choices: list[Text] | None = None
-    lang: str | None = None
+    lang: Lang | None = None
 
     @model_validator(mode="after")
     def check_choices(self):
@@ -55,16 +58,27 @@ class FieldDef(Schema):
 
 class Template(Schema):
     key: Key
-    name: Text
+    name: Text | None = None
     type: ExerciseType
     prompt: Text
-    answer: FieldKey
+    answer: FieldKey | Annotated[list[FieldKey], Field(min_length=1, max_length=MAX_PARTS)]
     options: dict[str, Any] = {}
     enabled: bool = True
 
     @property
     def prompt_fields(self) -> list[str]:
         return PLACEHOLDER.findall(self.prompt)
+
+    @property
+    def answer_fields(self) -> list[str]:
+        return [self.answer] if isinstance(self.answer, str) else self.answer
+
+    @model_validator(mode="after")
+    def check_parts(self):
+        check_unique(f"template '{self.key}': answer", self.answer_fields)
+        if len(self.answer_fields) > 1 and self.type != "flip":
+            raise ValueError(f"template '{self.key}': only 'flip' can have several answers")
+        return self
 
 
 class ItemType(Schema):
@@ -79,7 +93,7 @@ class ItemType(Schema):
         check_unique(f"item type '{self.key}' template", [t.key for t in self.templates])
         known = {f.key for f in self.fields}
         for template in self.templates:
-            used = [*template.prompt_fields, template.answer]
+            used = [*template.prompt_fields, *template.answer_fields]
             if "from" in template.options:
                 used.append(template.options["from"])
             for key in used:
@@ -112,7 +126,7 @@ def basic_type() -> ItemType:
             FieldDef(key="front", label="Front", required=True),
             FieldDef(key="back", label="Back", required=True),
         ],
-        templates=[Template(key="card", name="Card", type="flip", prompt="{{front}}", answer="back")],
+        templates=[Template(key="card", type="flip", prompt="{{front}}", answer="back")],
     )
 
 
@@ -121,6 +135,7 @@ class Collection(Schema):
     key: Key
     name: Text
     description: str = ""
+    lang: Lang = "en"
     item_types: list[ItemType] = Field(default_factory=lambda: [basic_type()], min_length=1)
     sections: list[Section] = []
     items: list[Item]
@@ -180,17 +195,28 @@ class CollectionSummary(Schema):
     sections: list[SectionSummary]
 
 
+class Phrase(Schema):
+    """Text in one language, so that it can be read aloud by the right voice."""
+
+    text: str
+    lang: str
+
+
+class Answer(Phrase):
+    key: str
+    label: str
+
+
 class Question(Schema):
     id: str
     item_key: str
     type: ExerciseType
-    label: str
-    prompt: str
-    prompt_lang: str | None
-    answer: str
-    answer_lang: str | None
+    label: Phrase | None
+    prompt: list[Phrase]
+    answers: list[Answer]
 
 
 class StudySession(Schema):
     title: str
+    lang: str
     questions: list[Question]

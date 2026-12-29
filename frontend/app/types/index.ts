@@ -4,6 +4,7 @@ type Schemas = components['schemas']
 
 export type CollectionSummary = Schemas['CollectionSummary']
 export type SectionSummary = Schemas['SectionSummary']
+export type Phrase = Schemas['Phrase']
 export type Question = Schemas['Question']
 export type StudySession = Schemas['StudySession']
 export type Result = 'wrong' | 'partial' | 'right'

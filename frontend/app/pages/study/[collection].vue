@@ -1,15 +1,57 @@
 <script setup lang="ts">
-import type { Result, StudySession } from '~/types'
+import type { Phrase, Result, StudySession } from '~/types'
 
 const route = useRoute()
 const { data, error, status, refresh } = useFetch<StudySession>(
   () => `/api/collections/${encodeURIComponent(String(route.params.collection))}/session`,
   { query: { section: route.query.section }, lazy: true, cache: 'no-store', key: route.fullPath },
 )
-const { current, revealed, finished, total, counts, start, reveal, answer } = useStudySession()
+const {
+  current, revealed, finished, total, counts, turn, multiPart, marks, allMarked,
+  start, reveal, answer, mark, markNext, submitMarks,
+} = useStudySession()
+const { available, autoRead, canSpeak, speak, stop } = useSpeech()
 
 watch(data, session => session && start(session.questions), { immediate: true })
 useHead({ title: () => data.value ? `${data.value.title} · Study Buddy` : 'Study Buddy' })
+
+// Languages on the current card that this device cannot read.
+const missingVoices = computed(() => {
+  const question = current.value
+  if (!question) return []
+  const langs = new Set([...question.prompt, ...question.answers].map(p => p.lang))
+  return [...langs].filter(lang => !canSpeak([{ text: '', lang }])).map(languageName)
+})
+
+function languageName(lang: string) {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'language' }).of(lang) ?? lang
+  }
+  catch {
+    return lang
+  }
+}
+
+function readCard(withLabel = false) {
+  const question = current.value
+  if (!question) return stop()
+  if (revealed.value) return speak(...question.answers.map(answer => partAloud(answer)))
+  speak(withLabel && question.label ? [question.label] : [], question.prompt)
+}
+
+/** With several parts, say which one is being read. */
+function partAloud(answer: Phrase & { label: string }): Phrase[] {
+  const label = { text: answer.label, lang: data.value!.lang }
+  return multiPart.value && canSpeak([label]) ? [label, answer] : [answer]
+}
+
+// Voices can arrive after the first card, so wait for them too.
+watch([turn, revealed, available, autoRead], () => autoRead.value ? readCard(true) : stop())
+
+// After a mouse click, let go of the button so that space goes back to flipping cards.
+function releaseFocus(event: MouseEvent) {
+  if (event.detail) (event.target as HTMLElement).closest('button')?.blur()
+}
 
 const keys: Record<string, Result> = { 1: 'wrong', 2: 'partial', 3: 'right' }
 
@@ -19,10 +61,15 @@ function onKeydown(event: KeyboardEvent) {
     // A focused button or link already responds to space by itself.
     if ((event.target as HTMLElement).closest('button, a')) return
     event.preventDefault()
-    reveal()
+    if (!revealed.value) reveal()
+    else if (multiPart.value) submitMarks()
+  }
+  else if (event.key.toLowerCase() === 'r') {
+    readCard()
   }
   else if (keys[event.key]) {
-    answer(keys[event.key]!)
+    if (multiPart.value) markNext(keys[event.key]!)
+    else answer(keys[event.key]!)
   }
 }
 
@@ -31,7 +78,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
-  <main class="page study">
+  <main class="page study" @click="releaseFocus">
     <header>
       <NuxtLink to="/">← Collections</NuxtLink>
       <span v-if="current" class="muted">{{ finished }} of {{ total }} done</span>
@@ -52,11 +99,34 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     <p v-else-if="status !== 'success'" class="centre muted">Loading…</p>
 
     <template v-else-if="current">
-      <h1>{{ data?.title }}</h1>
+      <div class="title">
+        <h1>{{ data?.title }}</h1>
+        <button v-if="available" type="button" class="button toggle" :aria-pressed="autoRead" @click="autoRead = !autoRead">
+          Read aloud: {{ autoRead ? 'on' : 'off' }}
+        </button>
+      </div>
+      <p v-if="available && autoRead && missingVoices.length" class="note muted">
+        This device has no voice for {{ missingVoices.join(' or ') }}, so that text is not read.
+      </p>
       <progress :value="finished" :max="total" aria-label="Cards done" />
-      <FlipCard :question="current" :revealed="revealed" @reveal="reveal" />
+      <FlipCard
+        :key="turn"
+        :question="current"
+        :revealed="revealed"
+        :marks="marks"
+        :can-speak="canSpeak"
+        @reveal="reveal"
+        @speak="speak($event)"
+        @mark="mark"
+      />
       <div class="actions">
-        <ResultButtons v-if="revealed" @answer="answer" />
+        <ResultButtons v-if="revealed && !multiPart" @answer="answer" />
+        <div v-else-if="revealed" class="part-actions">
+          <button type="button" class="button" @click="answer('right')">Nailed all</button>
+          <button type="button" class="button" :disabled="!allMarked" @click="submitMarks">
+            {{ allMarked ? 'Continue' : 'Mark each part' }}
+          </button>
+        </div>
       </div>
     </template>
 
@@ -92,6 +162,47 @@ header {
 
 h1 {
   font-size: 1.3rem;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.toggle {
+  flex: none;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.9rem;
+}
+
+.toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.note {
+  font-size: 0.9rem;
+}
+
+.actions:has(.part-actions) {
+  position: sticky;
+  bottom: 0;
+  padding: 0.5rem 0;
+  background: var(--bg);
+}
+
+.part-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.part-actions .button {
+  min-height: 3.5rem;
+  font-weight: 600;
 }
 
 progress {

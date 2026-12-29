@@ -90,6 +90,7 @@ One row, created at setup. Owned data points to it from the start, so more users
 | `user_id` | FK | Owner |
 | `key` | text | Stable name used by import, unique per user, e.g. `german-a1` |
 | `name`, `description` | text | |
+| `lang` | text | Language of the prompts, labels and any field without its own `lang`. Defaults to `en` |
 | `settings` | jsonb | Overrides, e.g. new questions per day |
 
 The collection is the unit that is imported, exported and shared. The daily limit covers the whole collection, whichever section is studied.
@@ -121,7 +122,7 @@ A field definition has:
 | `type` | `text`, `choice` or `list` |
 | `required` | Defaults to false |
 | `choices` | For `choice` only, e.g. `["der", "die", "das"]` |
-| `lang` | Optional language code, used for pronunciation and spellcheck |
+| `lang` | Optional language code, e.g. `de`, used for reading aloud and spellcheck |
 
 **Basic type:** a collection that defines no item types gets one called `basic`, with required `front` and `back` text fields and one flip template. It is copied in as an ordinary item type, so it can be edited like any other.
 
@@ -146,10 +147,10 @@ An item lives in one section. Moving it keeps its progress.
 | Column | Type | Notes |
 |---|---|---|
 | `item_type_id` | FK | |
-| `key`, `name` | text | `key` is unique per item type |
+| `key`, `name` | text | `key` is unique per item type. `name` is optional, and is shown as the question type |
 | `type` | text | `flip`, `choice` or `typed` |
 | `prompt` | text | Text with placeholders, e.g. `{{word}}` |
-| `answer` | text | Key of the field holding the answer |
+| `answer` | text[] | Keys of the fields holding the answer. Files may give one key or a list of up to 6. Only `flip` allows several |
 | `options` | jsonb | Settings for the type, see below |
 | `enabled` | boolean | |
 
@@ -169,6 +170,7 @@ Review and lapse counts are not part of that state. They come from `attempts`.
 |---|---|---|
 | `user_id`, `item_id`, `template_id` | FK | |
 | `result` | text | `wrong`, `partial` or `right`, for every exercise type |
+| `parts` | jsonb | For multi-part questions, the result of each part by field key |
 | `rating` | text | What the scheduler was given: `again`, `hard` or `good` |
 | `response` | text | What was typed or chosen |
 | `duration_ms` | integer | |
@@ -194,6 +196,24 @@ Attempts are append-only. They supply the stats, and allow progress to be rebuil
 The scheduler treats `hard` as a success and would make the gap longer, which is too generous for a partial answer. So **a partial answer never makes the gap longer**: the next review is the scheduler's date or the previous gap repeated, whichever is sooner. Questions still being learned have no previous gap to repeat, so they use the scheduler's date.
 
 The scheduler's `easy` rating is not used.
+
+### Multi-part questions
+
+A `flip` template can list several answer fields, such as the present, past and future of a verb. Each part is marked on its own:
+
+- all `right` is `right`, all `wrong` is `wrong`, and anything else is `partial`
+- the question has one schedule and always comes back whole
+- each part's mark is saved, to show which one is holding a question back
+
+This suits small sets that belong together, ideally about three parts. Use separate templates when parts are unrelated or one is much harder, because the weakest part sets the pace for all of them.
+
+### Reading aloud
+
+The browser's built-in speech reads the question type, prompt and answer. Nothing is sent to our backend.
+
+- The backend sends prompts in pieces, each with its language, so "Plural of Hund" uses an English voice and then a German one.
+- Text is never read by a voice for another language. Without a matching voice, the speaker button is hidden.
+- Reading automatically is a per-device setting, kept in the browser. The answer is only read after the card is flipped.
 
 **Wrong options for `choice`** come from the first of these that applies:
 

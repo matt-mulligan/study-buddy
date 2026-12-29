@@ -93,6 +93,27 @@
           "type": "text",
           "required": true,
           "lang": "de"
+        },
+        {
+          "key": "present",
+          "label": "Present",
+          "type": "text",
+          "required": true,
+          "lang": "de"
+        },
+        {
+          "key": "past",
+          "label": "Past",
+          "type": "text",
+          "required": true,
+          "lang": "de"
+        },
+        {
+          "key": "future",
+          "label": "Future",
+          "type": "text",
+          "required": true,
+          "lang": "de"
         }
       ],
       "templates": [
@@ -116,6 +137,17 @@
           "type": "flip",
           "prompt": "Past participle of {{word}}",
           "answer": "participle"
+        },
+        {
+          "key": "tenses",
+          "name": "Tenses",
+          "type": "flip",
+          "prompt": "Conjugate {{word}}",
+          "answer": [
+            "present",
+            "past",
+            "future"
+          ]
         }
       ]
     },
@@ -191,13 +223,13 @@
     {"key": "banane", "type": "noun", "section": "nouns/food", "values": {"word": "Banane", "meaning": ["banana"], "gender": "die", "plural": "Bananen"}},
     {"key": "ei", "type": "noun", "section": "nouns/food", "values": {"word": "Ei", "meaning": ["egg"], "gender": "das", "plural": "Eier"}},
     {"key": "milch", "type": "noun", "section": "nouns/food", "values": {"word": "Milch", "meaning": ["milk"], "gender": "die"}},
-    {"key": "laufen", "type": "verb", "section": "verbs/sports", "values": {"word": "laufen", "meaning": ["to run", "to walk"], "participle": "gelaufen"}},
-    {"key": "schwimmen", "type": "verb", "section": "verbs/sports", "values": {"word": "schwimmen", "meaning": ["to swim"], "participle": "geschwommen"}},
-    {"key": "spielen", "type": "verb", "section": "verbs/sports", "values": {"word": "spielen", "meaning": ["to play"], "participle": "gespielt"}},
-    {"key": "werfen", "type": "verb", "section": "verbs/sports", "values": {"word": "werfen", "meaning": ["to throw"], "participle": "geworfen"}},
-    {"key": "essen", "type": "verb", "section": "verbs/food", "values": {"word": "essen", "meaning": ["to eat"], "participle": "gegessen"}},
-    {"key": "kochen", "type": "verb", "section": "verbs/food", "values": {"word": "kochen", "meaning": ["to cook"], "participle": "gekocht"}},
-    {"key": "trinken", "type": "verb", "section": "verbs/food", "values": {"word": "trinken", "meaning": ["to drink"], "participle": "getrunken"}},
+    {"key": "laufen", "type": "verb", "section": "verbs/sports", "values": {"word": "laufen", "meaning": ["to run", "to walk"], "participle": "gelaufen", "present": "er läuft", "past": "er lief", "future": "er wird laufen"}},
+    {"key": "schwimmen", "type": "verb", "section": "verbs/sports", "values": {"word": "schwimmen", "meaning": ["to swim"], "participle": "geschwommen", "present": "er schwimmt", "past": "er schwamm", "future": "er wird schwimmen"}},
+    {"key": "spielen", "type": "verb", "section": "verbs/sports", "values": {"word": "spielen", "meaning": ["to play"], "participle": "gespielt", "present": "er spielt", "past": "er spielte", "future": "er wird spielen"}},
+    {"key": "werfen", "type": "verb", "section": "verbs/sports", "values": {"word": "werfen", "meaning": ["to throw"], "participle": "geworfen", "present": "er wirft", "past": "er warf", "future": "er wird werfen"}},
+    {"key": "essen", "type": "verb", "section": "verbs/food", "values": {"word": "essen", "meaning": ["to eat"], "participle": "gegessen", "present": "er isst", "past": "er aß", "future": "er wird essen"}},
+    {"key": "kochen", "type": "verb", "section": "verbs/food", "values": {"word": "kochen", "meaning": ["to cook"], "participle": "gekocht", "present": "er kocht", "past": "er kochte", "future": "er wird kochen"}},
+    {"key": "trinken", "type": "verb", "section": "verbs/food", "values": {"word": "trinken", "meaning": ["to drink"], "participle": "getrunken", "present": "er trinkt", "past": "er trank", "future": "er wird trinken"}},
     {"key": "verb-second", "type": "rule", "section": "grammar/rules", "values": {"question": "Where does the verb go in a main clause?", "explanation": "In second position: Heute spiele ich Tennis."}},
     {"key": "verb-last", "type": "rule", "section": "grammar/rules", "values": {"question": "Where does the verb go in a clause starting with \"weil\"?", "explanation": "At the end: …, weil ich müde bin."}},
     {"key": "noun-capitals", "type": "rule", "section": "grammar/rules", "values": {"question": "Which German words always start with a capital letter?", "explanation": "All nouns, wherever they are in the sentence."}},

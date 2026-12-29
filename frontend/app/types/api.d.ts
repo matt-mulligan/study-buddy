@@ -59,6 +59,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Answer */
+        Answer: {
+            /** Text */
+            text: string;
+            /** Lang */
+            lang: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
         /** CollectionSummary */
         CollectionSummary: {
             /** Key */
@@ -84,6 +95,16 @@ export interface components {
             /** Region */
             region: string;
         };
+        /**
+         * Phrase
+         * @description Text in one language, so that it can be read aloud by the right voice.
+         */
+        Phrase: {
+            /** Text */
+            text: string;
+            /** Lang */
+            lang: string;
+        };
         /** Question */
         Question: {
             /** Id */
@@ -95,16 +116,11 @@ export interface components {
              * @enum {string}
              */
             type: "flip" | "choice" | "typed";
-            /** Label */
-            label: string;
+            label: components["schemas"]["Phrase"] | null;
             /** Prompt */
-            prompt: string;
-            /** Promptlang */
-            promptLang: string | null;
-            /** Answer */
-            answer: string;
-            /** Answerlang */
-            answerLang: string | null;
+            prompt: components["schemas"]["Phrase"][];
+            /** Answers */
+            answers: components["schemas"]["Answer"][];
         };
         /** SectionSummary */
         SectionSummary: {
@@ -121,6 +137,8 @@ export interface components {
         StudySession: {
             /** Title */
             title: string;
+            /** Lang */
+            lang: string;
             /** Questions */
             questions: components["schemas"]["Question"][];
         };

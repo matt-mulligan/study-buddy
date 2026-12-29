@@ -2,18 +2,12 @@
 import type { Result } from '~/types'
 
 defineEmits<{ answer: [result: Result] }>()
-
-const buttons: { result: Result, label: string }[] = [
-  { result: 'wrong', label: 'Didn’t know it' },
-  { result: 'partial', label: 'Partially knew it' },
-  { result: 'right', label: 'Nailed it' },
-]
 </script>
 
 <template>
   <div class="results" role="group" aria-label="How did you do?">
     <button
-      v-for="({ result, label }, i) in buttons"
+      v-for="({ result, label }, i) in RESULTS"
       :key="result"
       type="button"
       :class="result"

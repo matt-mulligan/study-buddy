@@ -2,7 +2,7 @@
 
 from random import Random
 
-from app.schemas import PLACEHOLDER, Collection, Item, ItemType, Question, Template
+from app.schemas import PLACEHOLDER, Answer, Collection, Item, ItemType, Phrase, Question, Template
 
 # Exercise types the app can show so far. Templates of other types are skipped.
 SUPPORTED = {"flip"}
@@ -14,7 +14,7 @@ SIBLING_GAP = 3
 def questions_for(collection: Collection, section: str | None = None) -> list[Question]:
     """Every question in the collection, or in one section and everything below it."""
     return [
-        build_question(item, item_type, template)
+        build_question(collection, item, item_type, template)
         for item in collection.items
         if in_section(item, section)
         for item_type in [collection.item_type(item)]
@@ -28,25 +28,32 @@ def in_section(item: Item, section: str | None) -> bool:
 
 
 def has_values(item: Item, template: Template) -> bool:
-    return all(key in item.values for key in [*template.prompt_fields, template.answer])
+    return all(key in item.values for key in [*template.prompt_fields, *template.answer_fields])
 
 
-def build_question(item: Item, item_type: ItemType, template: Template) -> Question:
-    def text(key: str) -> str:
+def build_question(collection: Collection, item: Item, item_type: ItemType, template: Template) -> Question:
+    def phrase(key: str) -> Phrase:
         value = item.values[key]
-        return ", ".join(value) if isinstance(value, list) else value
+        text = ", ".join(value) if isinstance(value, list) else value
+        return Phrase(text=text, lang=item_type.field(key).lang or collection.lang)
 
-    # The prompt is only known to be in one language when it is nothing but a field.
-    only_field = PLACEHOLDER.fullmatch(template.prompt)
+    # Splitting on a pattern with one group gives fixed text and field keys in turn.
+    pieces = PLACEHOLDER.split(template.prompt)
+    prompt = [
+        phrase(piece) if i % 2 else Phrase(text=piece, lang=collection.lang)
+        for i, piece in enumerate(pieces)
+        if piece
+    ]
     return Question(
         id=f"{item.key}:{template.key}",
         item_key=item.key,
         type=template.type,
-        label=template.name,
-        prompt=PLACEHOLDER.sub(lambda m: text(m[1]), template.prompt),
-        prompt_lang=item_type.field(only_field[1]).lang if only_field else None,
-        answer=text(template.answer),
-        answer_lang=item_type.field(template.answer).lang,
+        label=Phrase(text=template.name, lang=collection.lang) if template.name else None,
+        prompt=prompt,
+        answers=[
+            Answer(key=key, label=item_type.field(key).label, **phrase(key).model_dump())
+            for key in template.answer_fields
+        ],
     )
 
 

@@ -44,5 +44,6 @@ def start_session(
         raise HTTPException(404, "There is no such section")
     return StudySession(
         title=names[section] if section else collection.name,
+        lang=collection.lang,
         questions=pick_session(questions_for(collection, section), limit),
     )

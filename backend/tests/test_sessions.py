@@ -12,8 +12,7 @@ client = TestClient(app)
 
 def make(item, template):
     return Question(
-        id=f"{item}:{template}", item_key=item, type="flip", label="",
-        prompt="", prompt_lang=None, answer="", answer_lang=None,
+        id=f"{item}:{template}", item_key=item, type="flip", label=None, prompt=[], answers=[],
     )
 
 

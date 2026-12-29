@@ -36,6 +36,10 @@ SAMPLE = {
 }
 
 
+def phrases(items):
+    return [(p.text, p.lang) for p in items]
+
+
 def ids(collection, section=None):
     return [q.id for q in questions_for(collection, section)]
 
@@ -57,8 +61,26 @@ def test_questions_skip_missing_values_and_unsupported_types():
 
 def test_question_text_and_language():
     recognise, plural, *_ = questions_for(Collection.model_validate(SAMPLE))
-    assert (recognise.prompt, recognise.prompt_lang, recognise.answer) == ("Hund", "de", "dog, hound")
-    assert (plural.prompt, plural.prompt_lang) == ("Plural of Hund", None)
+    assert phrases(recognise.prompt) == [("Hund", "de")]
+    assert phrases(recognise.answers) == [("dog, hound", "en")]
+    assert phrases(plural.prompt) == [("Plural of ", "en"), ("Hund", "de")]
+
+
+def test_collection_language_is_the_default():
+    recognise, plural, *_ = questions_for(Collection.model_validate({**SAMPLE, "lang": "fr"}))
+    assert (recognise.label.lang, recognise.answers[0].lang, plural.prompt[0].lang) == ("fr", "fr", "fr")
+    assert recognise.prompt[0].lang == "de"
+
+
+def test_several_answers():
+    data = change(("itemTypes", 0, "templates", 0, "answer"), ["meaning", "plural"])
+    questions = questions_for(Collection.model_validate(data))
+    assert [(a.key, a.label, a.text) for a in questions[0].answers] == [
+        ("meaning", "Meaning", "dog, hound"),
+        ("plural", "Plural", "Hunde"),
+    ]
+    # Milk has no plural, so it cannot be asked for both.
+    assert "milch:recognise" not in [q.id for q in questions]
 
 
 def test_section_includes_everything_below_but_not_similar_names():
@@ -99,6 +121,9 @@ def change(path, value):
         (("items", 0, "type"), "verb", "item 'hund': there is no item type 'verb'"),
         (("items", 1, "key"), "hund", "item 'hund' appears more than once"),
         (("itemTypes", 0, "templates", 0, "prompt"), "{{wrod}}", "template 'recognise': there is no field 'wrod'"),
+        (("itemTypes", 0, "templates", 0, "answer"), ["meaning", "wrod"], "there is no field 'wrod'"),
+        (("itemTypes", 0, "templates", 0, "answer"), ["meaning", "meaning"], "'meaning' appears more than once"),
+        (("itemTypes", 0, "templates", 2, "answer"), ["gender", "word"], "only 'flip' can have several answers"),
     ],
 )
 def test_mistakes_are_named(path, value, message):

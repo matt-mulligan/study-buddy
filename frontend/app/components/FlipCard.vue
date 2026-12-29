@@ -1,31 +1,70 @@
 <script setup lang="ts">
-import type { Question } from '~/types'
+import type { Phrase, Question, Result } from '~/types'
 
-defineProps<{ question: Question, revealed: boolean }>()
-defineEmits<{ reveal: [] }>()
+defineProps<{
+  question: Question
+  revealed: boolean
+  marks: (Result | null)[]
+  canSpeak: (phrases: Phrase[]) => boolean
+}>()
+defineEmits<{
+  reveal: []
+  speak: [phrases: Phrase[]]
+  mark: [part: number, result: Result]
+}>()
 </script>
 
 <template>
-  <component
-    :is="revealed ? 'div' : 'button'"
-    class="card"
-    :type="revealed ? undefined : 'button'"
-    @click="$emit('reveal')"
-  >
-    <span class="label muted">{{ question.label }}</span>
-    <span class="prompt" :lang="question.promptLang ?? undefined">{{ question.prompt }}</span>
-    <span class="answer" aria-live="polite">
-      <span v-if="revealed" :lang="question.answerLang ?? undefined">{{ question.answer }}</span>
-      <span v-else class="hint muted">Tap or press space to flip</span>
-    </span>
-  </component>
+  <!-- The whole card can be tapped. The button inside does the same for keyboards and screen readers. -->
+  <div class="card" :class="{ hidden: !revealed }" @click="$emit('reveal')">
+    <span class="label muted" :lang="question.label?.lang">{{ question.label?.text }}</span>
+
+    <div class="prompt">
+      <p>
+        <span v-for="(phrase, i) in question.prompt" :key="i" :lang="phrase.lang">{{ phrase.text }}</span>
+      </p>
+      <SpeakButton v-if="canSpeak(question.prompt)" label="Read the question aloud" @speak="$emit('speak', question.prompt)" />
+    </div>
+
+    <div class="answer" aria-live="polite">
+      <button v-if="!revealed" type="button" class="hint muted">Tap or press space to flip</button>
+
+      <template v-else-if="question.answers.length === 1">
+        <p v-for="answer in question.answers" :key="answer.key" :lang="answer.lang">{{ answer.text }}</p>
+        <SpeakButton v-if="canSpeak(question.answers)" label="Read the answer aloud" @speak="$emit('speak', question.answers)" />
+      </template>
+
+      <ul v-else>
+        <li v-for="(answer, part) in question.answers" :key="answer.key">
+          <div class="part">
+            <span class="part-label muted">{{ answer.label }}</span>
+            <span :lang="answer.lang">{{ answer.text }}</span>
+          </div>
+          <SpeakButton v-if="canSpeak([answer])" :label="`Read ${answer.label} aloud`" @speak="$emit('speak', [answer])" />
+          <div class="marks" role="group" :aria-label="answer.label">
+            <button
+              v-for="{ result, label, symbol } in RESULTS"
+              :key="result"
+              type="button"
+              :class="result"
+              :aria-label="label"
+              :title="label"
+              :aria-pressed="marks[part] === result"
+              @click="$emit('mark', part, result)"
+            >
+              {{ symbol }}
+            </button>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </div>
 </template>
 
 <style scoped>
 .card {
   display: grid;
   grid-template-rows: auto 1fr 1fr;
-  width: 100%;
   min-height: 18rem;
   padding: 1.25rem;
   border: 1px solid var(--border);
@@ -35,17 +74,31 @@ defineEmits<{ reveal: [] }>()
   overflow-wrap: anywhere;
 }
 
+.card:has(ul) {
+  grid-template-rows: auto 1fr auto;
+}
+
+.card.hidden {
+  cursor: pointer;
+}
+
 .label {
+  min-height: 1.3rem;
   font-size: 0.85rem;
 }
 
 .prompt,
 .answer {
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
   padding: 1rem 0;
   font-size: 1.6rem;
   line-height: 1.3;
+}
+
+.prompt p {
+  white-space: pre-wrap;
 }
 
 .answer {
@@ -53,6 +106,77 @@ defineEmits<{ reveal: [] }>()
 }
 
 .hint {
+  padding: 0.5rem 1rem;
+  border: 0;
+  background: none;
   font-size: 0.95rem;
+}
+
+ul {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.answer:has(ul) {
+  place-content: stretch;
+  justify-items: stretch;
+  padding: 0;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.6rem 0;
+  font-size: 1.1rem;
+}
+
+li + li {
+  border-top: 1px solid var(--border);
+}
+
+.part {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+.part-label {
+  font-size: 0.8rem;
+}
+
+.marks {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.marks button {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: 0.6rem;
+  background: none;
+  font-weight: 700;
+}
+
+.wrong {
+  color: var(--wrong);
+}
+
+.partial {
+  color: var(--partial);
+}
+
+.right {
+  color: var(--right);
+}
+
+.marks button[aria-pressed='true'] {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 18%, transparent);
 }
 </style>
