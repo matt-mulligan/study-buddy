@@ -1,9 +1,11 @@
 """The collection file format, and the shapes the API returns."""
 
 import re
+from collections import Counter
+from collections.abc import Iterator
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
 from pydantic.alias_generators import to_camel
 
 PLACEHOLDER = re.compile(r"{{\s*([\w-]+)\s*}}")
@@ -11,14 +13,16 @@ PLACEHOLDER = re.compile(r"{{\s*([\w-]+)\s*}}")
 Key = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]+([-_][a-z0-9]+)*$")]
 FieldKey = Annotated[str, StringConstraints(pattern=r"^\w[\w-]*$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+# Up to 10 levels.
 SectionPath = Annotated[
     str,
-    StringConstraints(pattern=r"^[a-z0-9]+([-_][a-z0-9]+)*(/[a-z0-9]+([-_][a-z0-9]+)*)*$"),
+    StringConstraints(pattern=r"^[a-z0-9]+([-_][a-z0-9]+)*(/[a-z0-9]+([-_][a-z0-9]+)*){0,9}$"),
 ]
 ExerciseType = Literal["flip", "choice", "typed"]
 Lang = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z]{2,3}(-[a-zA-Z0-9]+)*$")]
 
 MAX_PARTS = 6
+MAX_ITEMS = 10_000
 
 
 class Schema(BaseModel):
@@ -35,12 +39,6 @@ class FieldDef(Schema):
     required: bool = False
     choices: list[Text] | None = None
     lang: Lang | None = None
-
-    @model_validator(mode="after")
-    def check_choices(self):
-        if (self.type == "choice") != bool(self.choices):
-            raise ValueError(f"field '{self.key}': 'choices' is needed for, and only for, type 'choice'")
-        return self
 
     def problem_with(self, value: Any) -> str | None:
         """Say what is wrong with an item's value for this field, if anything."""
@@ -61,24 +59,18 @@ class Template(Schema):
     name: Text | None = None
     type: ExerciseType
     prompt: Text
-    answer: FieldKey | Annotated[list[FieldKey], Field(min_length=1, max_length=MAX_PARTS)]
+    # Files may give one field, or a list of them.
+    answer: Annotated[
+        list[FieldKey],
+        BeforeValidator(lambda value: [value] if isinstance(value, str) else value),
+        Field(min_length=1, max_length=MAX_PARTS),
+    ]
     options: dict[str, Any] = {}
     enabled: bool = True
 
     @property
     def prompt_fields(self) -> list[str]:
         return PLACEHOLDER.findall(self.prompt)
-
-    @property
-    def answer_fields(self) -> list[str]:
-        return [self.answer] if isinstance(self.answer, str) else self.answer
-
-    @model_validator(mode="after")
-    def check_parts(self):
-        check_unique(f"template '{self.key}': answer", self.answer_fields)
-        if len(self.answer_fields) > 1 and self.type != "flip":
-            raise ValueError(f"template '{self.key}': only 'flip' can have several answers")
-        return self
 
 
 class ItemType(Schema):
@@ -87,22 +79,25 @@ class ItemType(Schema):
     fields: list[FieldDef] = Field(min_length=1)
     templates: list[Template] = Field(min_length=1)
 
-    @model_validator(mode="after")
-    def check_templates(self):
-        check_unique(f"item type '{self.key}' field", [f.key for f in self.fields])
-        check_unique(f"item type '{self.key}' template", [t.key for t in self.templates])
-        known = {f.key for f in self.fields}
-        for template in self.templates:
-            used = [*template.prompt_fields, *template.answer_fields]
-            if "from" in template.options:
-                used.append(template.options["from"])
-            for key in used:
-                if key not in known:
-                    raise ValueError(f"template '{template.key}': there is no field '{key}'")
-        return self
-
     def field(self, key: str) -> FieldDef:
         return next(f for f in self.fields if f.key == key)
+
+    def problems(self) -> Iterator[str]:
+        yield from repeats(f"item type '{self.key}': field", [f.key for f in self.fields])
+        yield from repeats(f"item type '{self.key}': template", [t.key for t in self.templates])
+        for field in self.fields:
+            if (field.type == "choice") != bool(field.choices):
+                yield f"field '{field.key}': 'choices' is needed for, and only for, type 'choice'"
+        known = {f.key for f in self.fields}
+        for template in self.templates:
+            where = f"template '{template.key}'"
+            yield from repeats(f"{where}: answer", template.answer)
+            if len(template.answer) > 1 and template.type != "flip":
+                yield f"{where}: only 'flip' can have several answers"
+            used = [*template.prompt_fields, *template.answer]
+            if "from" in template.options:
+                used.append(str(template.options["from"]))
+            yield from (f"{where}: there is no field '{key}'" for key in used if key not in known)
 
 
 class Section(Schema):
@@ -126,7 +121,7 @@ def basic_type() -> ItemType:
             FieldDef(key="front", label="Front", required=True),
             FieldDef(key="back", label="Back", required=True),
         ],
-        templates=[Template(key="card", type="flip", prompt="{{front}}", answer="back")],
+        templates=[Template(key="card", type="flip", prompt="{{front}}", answer=["back"])],
     )
 
 
@@ -138,43 +133,48 @@ class Collection(Schema):
     lang: Lang = "en"
     item_types: list[ItemType] = Field(default_factory=lambda: [basic_type()], min_length=1)
     sections: list[Section] = []
-    items: list[Item]
+    items: list[Item] = Field(max_length=MAX_ITEMS)
 
     @model_validator(mode="after")
-    def check_items(self):
-        check_unique("item type", [t.key for t in self.item_types])
-        check_unique("section", [s.path for s in self.sections])
-        check_unique("item", [i.key for i in self.items])
-        types = {t.key: t for t in self.item_types}
-        for item in self.items:
-            if item.type is None:
-                if len(types) > 1:
-                    raise ValueError(f"item '{item.key}': needs a 'type', as there are several item types")
-                item.type = self.item_types[0].key
-            if item.type not in types:
-                raise ValueError(f"item '{item.key}': there is no item type '{item.type}'")
-            fields = {f.key: f for f in types[item.type].fields}
-            for key in item.values:
-                if key not in fields:
-                    raise ValueError(f"item '{item.key}': there is no field '{key}'")
-            for key, field in fields.items():
-                if key not in item.values:
-                    if field.required:
-                        raise ValueError(f"item '{item.key}': field '{key}' is required")
-                elif problem := field.problem_with(item.values[key]):
-                    raise ValueError(f"item '{item.key}': field '{key}' {problem}")
+    def check(self):
+        if len(self.item_types) == 1:
+            for item in self.items:
+                item.type = item.type or self.item_types[0].key
+        if problems := list(self.problems()):
+            raise ValueError("\n".join(problems))
         return self
 
     def item_type(self, item: Item) -> ItemType:
         return next(t for t in self.item_types if t.key == item.type)
 
+    def problems(self) -> Iterator[str]:
+        yield from repeats("item type", [t.key for t in self.item_types])
+        yield from repeats("section", [s.path for s in self.sections])
+        yield from repeats("item", [i.key for i in self.items])
+        for item_type in self.item_types:
+            yield from item_type.problems()
 
-def check_unique(what: str, keys: list[str]) -> None:
-    seen: set[str] = set()
-    for key in keys:
-        if key in seen:
-            raise ValueError(f"{what} '{key}' appears more than once")
-        seen.add(key)
+        types = {t.key: {f.key: f for f in t.fields} for t in self.item_types}
+        for item in self.items:
+            where = f"item '{item.key}'"
+            if item.type is None:
+                yield f"{where}: needs a 'type', as there are several item types"
+                continue
+            if item.type not in types:
+                yield f"{where}: there is no item type '{item.type}'"
+                continue
+            fields = types[item.type]
+            yield from (f"{where}: there is no field '{key}'" for key in item.values if key not in fields)
+            for key, field in fields.items():
+                if key not in item.values:
+                    if field.required:
+                        yield f"{where}: field '{key}' is required"
+                elif problem := field.problem_with(item.values[key]):
+                    yield f"{where}: field '{key}' {problem}"
+
+
+def repeats(what: str, keys: list[str]) -> Iterator[str]:
+    return (f"{what} '{key}' appears more than once" for key, count in Counter(keys).items() if count > 1)
 
 
 # API responses
@@ -220,3 +220,52 @@ class StudySession(Schema):
     title: str
     lang: str
     questions: list[Question]
+
+
+class Sample(Schema):
+    key: str
+    name: str
+    description: str
+    item_count: int
+    content: str
+
+
+class ImportRequest(Schema):
+    content: str
+    remove_missing: bool = False
+
+
+class ImportConfirmation(ImportRequest):
+    fingerprint: str
+
+
+class Change(Schema):
+    label: str
+    before: str
+    after: str
+
+
+class ItemChange(Schema):
+    title: str
+    changes: list[Change]
+
+
+class ImportPreview(Schema):
+    key: str
+    name: str
+    is_new: bool
+    # What the import would do to items.
+    added: list[str]
+    changed: list[ItemChange]
+    unchanged: int
+    # What it would do to everything else, such as sections and item types.
+    other_changes: list[str]
+    # In the app but not in the file. Removed only if asked.
+    missing: list[str]
+    # Identifies the state this preview was made from.
+    fingerprint: str
+
+
+class Problems(Schema):
+    detail: str
+    problems: list[str]

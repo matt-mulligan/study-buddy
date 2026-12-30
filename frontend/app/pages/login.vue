@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { FetchError } from 'ofetch'
-
 const route = useRoute()
 const password = ref('')
 const problem = ref('')
@@ -16,8 +14,7 @@ async function logIn() {
     await navigateTo(safePath(route.query.next), { replace: true })
   }
   catch (error) {
-    const detail = (error as FetchError).data?.detail
-    problem.value = typeof detail === 'string' ? `${detail}.` : 'Something went wrong. Please try again.'
+    problem.value = errorMessage(error)
   }
   finally {
     busy.value = false

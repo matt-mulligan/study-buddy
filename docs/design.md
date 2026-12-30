@@ -78,7 +78,7 @@ A Docker Compose file will run the frontend, backend and Postgres together, for 
 
 ## Data model
 
-Every table also has `id` (UUID), `created_at` and `updated_at`, except `attempts`, which are never edited and have no `updated_at`. Tables are added by the build step that first needs them.
+Every table also has `id` (UUID), `created_at` and `updated_at`, except `attempts`, which are never edited and have no `updated_at`. Tables are added by the build step that first needs them. Item types, templates and items also have a `position`, to keep the order of the file.
 
 ### users
 
@@ -96,7 +96,7 @@ Wrong passwords, by network address. Has no `updated_at`.
 | `key` | text | Stable name used by import, unique per user, e.g. `german-a1` |
 | `name`, `description` | text | |
 | `lang` | text | Language of the prompts, labels and any field without its own `lang`. Defaults to `en` |
-| `settings` | jsonb | Overrides, e.g. new questions per day |
+| `settings` | jsonb | Overrides, e.g. new questions per day. Added with scheduling |
 
 The collection is the unit that is imported, exported and shared. The daily limit covers the whole collection, whichever section is studied.
 
@@ -143,7 +143,7 @@ Fields and templates can be added later without affecting progress. An item's ty
 | `key` | text | Stable name used by import, unique per collection |
 | `values` | jsonb | Checked against the item type's `fields` on every write |
 | `tags` | text[] | For anything that cuts across sections, e.g. `irregular`, `chapter-3` |
-| `suspended` | boolean | Hidden from review without losing progress |
+| `suspended` | boolean | Hidden from review without losing progress. Added with editing |
 
 An item lives in one section. Moving it keeps its progress.
 
@@ -347,10 +347,16 @@ CSV import adds items of one type to an existing collection: one column per fiel
 - Show a preview of what will be added and changed before saving anything.
 - Match on `key`. Matching items are updated and keep their progress, even if their section changes. A changed item type is an error.
 - The file wins over in-app edits for the items it contains.
-- Never delete. Items missing from the file are left alone and listed in the preview.
-- Save everything or nothing. Errors name the item and field.
+- A file for an existing collection can leave out `itemTypes`, to add items without repeating how they work.
+- Never delete unless asked. Items missing from the file are left alone and listed in the preview. A tick box, off by default, removes everything that is not in the file.
+- The result must be valid as a whole, including what is already in the app. For example, a field cannot become required while an item has no value for it.
+- If the collection changes between the preview and saving, the file has to be checked again.
+- Save everything or nothing. Errors name the item and field, and all of them are listed.
+- Files can be up to 3 MB and 10,000 items. JSON can also be pasted, including from an AI chat, where it is often wrapped in a code block.
 
-Export produces the same JSON, so it also works as a content backup. It does not include progress.
+Export produces the same JSON, so it also works as a content backup. It does not include progress. Exporting and importing again changes nothing.
+
+The import page can copy instructions for an AI, which describe the format and, for an existing collection, its item types and what it already has.
 
 ## Configuration
 

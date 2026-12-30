@@ -1,10 +1,10 @@
 import copy
 
 import pytest
-from pydantic import ValidationError
 
 from app.schemas import Collection
-from app.services.collections import EXAMPLES, all_collections, summarise
+from app.services.collections import summarise
+from app.services.files import EXAMPLES, BadFile, check, samples
 from app.services.questions import questions_for
 
 SAMPLE = {
@@ -52,7 +52,7 @@ def test_examples_are_valid(path):
 
 
 def test_example_keys_do_not_clash():
-    assert len(all_collections()) == len(list(EXAMPLES.glob("*.json"))) > 0
+    assert len({s.key for s in samples()}) == len(list(EXAMPLES.glob("*.json"))) > 0
 
 
 def test_questions_skip_missing_values_and_unsupported_types():
@@ -127,5 +127,31 @@ def change(path, value):
     ],
 )
 def test_mistakes_are_named(path, value, message):
-    with pytest.raises(ValidationError, match=message):
-        Collection.model_validate(change(path, value))
+    with pytest.raises(BadFile) as error:
+        check(change(path, value))
+    assert any(message in problem for problem in error.value.problems), error.value.problems
+
+
+def test_every_mistake_is_listed():
+    data = change(("items", 0, "values"), {"word": "Hund"})
+    data["items"][1]["values"]["gender"] = "dat"
+    data["itemTypes"][0]["templates"][0]["answer"] = "wrod"
+    with pytest.raises(BadFile) as error:
+        check(data)
+    assert len(error.value.problems) == 3
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "place"),
+    [
+        (("items", 1, "values"), "x", "item 'milch', 'values': "),
+        (("items", 1, "colour"), "x", "item 'milch', 'colour': "),
+        (("itemTypes", 0, "templates", 1, "type"), "quiz", "item type 'noun', template 'plural', 'type': "),
+        (("items", 1, "key"), "Bad Key", "item 'Bad Key', 'key': "),
+        (("version",), 2, "'version': "),
+    ],
+)
+def test_places_are_described(path, value, place):
+    with pytest.raises(BadFile) as error:
+        check(change(path, value))
+    assert error.value.problems[0].startswith(place)

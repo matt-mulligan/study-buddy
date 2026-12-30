@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -36,6 +37,7 @@ def db(database):
 
     with engine().begin() as connection:
         connection.execute(text("delete from login_attempts"))
+        connection.execute(text("delete from collections"))
     return engine()
 
 
@@ -58,3 +60,23 @@ def client(visitor, db):
     """Someone who has."""
     assert visitor.post("/api/login", json={"password": PASSWORD}).status_code == 204
     return visitor
+
+
+@pytest.fixture
+def import_file(client):
+    """Imports a file the way the app does: check it, then confirm."""
+
+    def run(content, **options):
+        body = {"content": content if isinstance(content, str) else json.dumps(content), **options}
+        preview = client.post("/api/imports/preview", json=body)
+        assert preview.status_code == 200, preview.json()
+        done = client.post("/api/imports", json={**body, "fingerprint": preview.json()["fingerprint"]})
+        assert done.status_code == 204, done.json()
+        return preview.json()
+
+    return run
+
+
+@pytest.fixture
+def german(import_file):
+    return import_file((BACKEND / "examples/german-basics.json").read_text(encoding="utf-8"))

@@ -1,15 +1,27 @@
 import logging
 import os
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import Field
 
 from app.database import Database
-from app.schemas import CollectionSummary, Schema, StudySession
-from app.services import auth
-from app.services.collections import all_collections, section_names, summarise
+from app.schemas import (
+    Collection,
+    CollectionSummary,
+    ImportConfirmation,
+    ImportPreview,
+    ImportRequest,
+    Problems,
+    Sample,
+    Schema,
+    StudySession,
+)
+from app.services import auth, files, imports, library
+from app.services.collections import summarise
+from app.services.instructions import instructions
 from app.services.questions import pick_session, questions_for
 from app.settings import SetupError
 
@@ -28,8 +40,10 @@ app = FastAPI(
 
 @app.middleware("http")
 async def require_login(request: Request, call_next):
-    if request.url.path not in OPEN_PATHS and auth.current_user(request) is None:
-        return JSONResponse({"detail": "Please log in"}, 401)
+    if request.url.path not in OPEN_PATHS:
+        request.state.user_id = auth.current_user(request)
+        if request.state.user_id is None:
+            return JSONResponse({"detail": "Please log in"}, 401)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     return response
@@ -39,6 +53,29 @@ async def require_login(request: Request, call_next):
 def setup_error(request: Request, error: SetupError):
     logger.error("Setup is not finished: %s", error)
     return JSONResponse({"detail": f"Setup is not finished: {error}"}, 503)
+
+
+@app.exception_handler(files.BadFile)
+def bad_file(request: Request, error: files.BadFile):
+    body = Problems(detail="This file cannot be imported", problems=error.problems)
+    return JSONResponse(body.model_dump(by_alias=True), 422)
+
+
+def current_user_id(request: Request) -> UUID:
+    return request.state.user_id
+
+
+CurrentUser = Annotated[UUID, Depends(current_user_id)]
+
+
+def requested_collection(key: str, db: Database, user_id: CurrentUser) -> Collection:
+    collection = library.load(db, user_id, key)
+    if collection is None:
+        raise HTTPException(404, "There is no such collection")
+    return collection
+
+
+RequestedCollection = Annotated[Collection, Depends(requested_collection)]
 
 
 class Health(Schema):
@@ -72,20 +109,24 @@ def log_out(response: Response) -> None:
 
 
 @app.get("/api/collections")
-def list_collections() -> list[CollectionSummary]:
-    return [summarise(c) for c in all_collections().values()]
+def list_collections(db: Database, user_id: CurrentUser) -> list[CollectionSummary]:
+    return [summarise(c) for c in library.load_all(db, user_id)]
+
+
+@app.delete("/api/collections/{key}", status_code=204)
+def delete_collection(key: str, db: Database, user_id: CurrentUser) -> None:
+    if not library.remove(db, user_id, key):
+        raise HTTPException(404, "There is no such collection")
+    db.commit()
 
 
 @app.get("/api/collections/{key}/session")
 def start_session(
-    key: str,
+    collection: RequestedCollection,
     section: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> StudySession:
-    collection = all_collections().get(key)
-    if collection is None:
-        raise HTTPException(404, "There is no such collection")
-    names = section_names(collection)
+    names = {s.path: s.name for s in collection.sections}
     if section is not None and section not in names:
         raise HTTPException(404, "There is no such section")
     return StudySession(
@@ -93,3 +134,41 @@ def start_session(
         lang=collection.lang,
         questions=pick_session(questions_for(collection, section), limit),
     )
+
+
+@app.get("/api/collections/{key}/export")
+def export_collection(collection: RequestedCollection) -> Response:
+    headers = {"Content-Disposition": f'attachment; filename="{collection.key}.json"'}
+    return Response(files.write(collection), media_type="application/json", headers=headers)
+
+
+@app.get("/api/samples")
+def list_samples() -> list[Sample]:
+    return files.samples()
+
+
+@app.get("/api/instructions", response_class=PlainTextResponse)
+def ai_instructions(db: Database, user_id: CurrentUser, collection: str | None = None) -> str:
+    found = library.load(db, user_id, collection) if collection else None
+    if collection and found is None:
+        raise HTTPException(404, "There is no such collection")
+    return instructions(found)
+
+
+BAD_FILE = {422: {"model": Problems}}
+
+
+@app.post("/api/imports/preview", responses=BAD_FILE)
+def preview_import(request: ImportRequest, db: Database, user_id: CurrentUser) -> ImportPreview:
+    _, preview = imports.plan(request.content, lambda key: library.load(db, user_id, key), request.remove_missing)
+    return preview
+
+
+@app.post("/api/imports", status_code=204, responses=BAD_FILE)
+def run_import(request: ImportConfirmation, db: Database, user_id: CurrentUser) -> None:
+    library.lock(db, user_id)
+    merged, preview = imports.plan(request.content, lambda key: library.load(db, user_id, key), request.remove_missing)
+    if preview.fingerprint != request.fingerprint:
+        raise HTTPException(409, "This collection has changed since you checked the file. Please check it again")
+    library.save(db, user_id, merged)
+    db.commit()

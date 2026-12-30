@@ -14,11 +14,18 @@ SIBLING_GAP = 3
 def questions_for(collection: Collection, section: str | None = None) -> list[Question]:
     """Every question in the collection, or in one section and everything below it."""
     return [
-        build_question(collection, item, item_type, template)
+        build_question(collection, item, collection.item_type(item), template)
         for item in collection.items
         if in_section(item, section)
-        for item_type in [collection.item_type(item)]
-        for template in item_type.templates
+        for template in templates_for(collection, item)
+    ]
+
+
+def templates_for(collection: Collection, item: Item) -> list[Template]:
+    """The templates that can ask about this item."""
+    return [
+        template
+        for template in collection.item_type(item).templates
         if template.enabled and template.type in SUPPORTED and has_values(item, template)
     ]
 
@@ -28,7 +35,7 @@ def in_section(item: Item, section: str | None) -> bool:
 
 
 def has_values(item: Item, template: Template) -> bool:
-    return all(key in item.values for key in [*template.prompt_fields, *template.answer_fields])
+    return all(key in item.values for key in [*template.prompt_fields, *template.answer])
 
 
 def build_question(collection: Collection, item: Item, item_type: ItemType, template: Template) -> Question:
@@ -52,7 +59,7 @@ def build_question(collection: Collection, item: Item, item_type: ItemType, temp
         prompt=prompt,
         answers=[
             Answer(key=key, label=item_type.field(key).label, **phrase(key).model_dump())
-            for key in template.answer_fields
+            for key in template.answer
         ],
     )
 

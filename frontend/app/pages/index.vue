@@ -3,6 +3,21 @@ import type { CollectionSummary } from '~/types'
 
 const { data: collections, error, refresh } = useApi<CollectionSummary[]>('/api/collections')
 
+const call = useApiCall()
+const problem = ref('')
+
+async function remove(collection: CollectionSummary) {
+  if (!confirm(`Delete “${collection.name}” and everything in it? This cannot be undone. Export it first if you might want it back.`)) return
+  problem.value = ''
+  try {
+    await call(`/api/collections/${collection.key}`, { method: 'DELETE' })
+  }
+  catch (error) {
+    problem.value = errorMessage(error)
+  }
+  await refresh()
+}
+
 async function logOut() {
   await $fetch('/api/logout', { method: 'POST' })
   await navigateTo('/login')
@@ -13,15 +28,23 @@ async function logOut() {
   <main class="page">
     <div class="top">
       <h1>Study Buddy</h1>
-      <button type="button" class="button" @click="logOut">Log out</button>
+      <div>
+        <NuxtLink class="button" to="/import">Import</NuxtLink>
+        <button type="button" class="button" @click="logOut">Log out</button>
+      </div>
     </div>
+
+    <p v-if="problem" role="alert" class="message">{{ problem }}</p>
 
     <div v-if="error" role="alert" class="message">
       <p>Your collections could not be loaded.</p>
       <button class="button" @click="refresh()">Try again</button>
     </div>
     <p v-else-if="!collections" class="message muted">Loading…</p>
-    <p v-else-if="!collections.length" class="message muted">There are no collections yet.</p>
+    <div v-else-if="!collections.length" class="message">
+      <p>You have no collections yet. Import one of your own, or start with a sample.</p>
+      <NuxtLink class="button" to="/import">Import a collection</NuxtLink>
+    </div>
 
     <section v-for="collection in collections" v-else :key="collection.key">
       <header>
@@ -37,6 +60,11 @@ async function logOut() {
         </NuxtLink>
       </header>
       <SectionList v-if="collection.sections.length" :collection="collection.key" :sections="collection.sections" />
+      <footer>
+        <NuxtLink :to="{ path: '/import', query: { to: collection.key } }" :aria-label="`Add to ${collection.name}`">Add</NuxtLink>
+        <a :href="`/api/collections/${collection.key}/export`" :aria-label="`Export ${collection.name}`" download>Export</a>
+        <button type="button" :aria-label="`Delete ${collection.name}`" @click="remove(collection)">Delete</button>
+      </footer>
     </section>
   </main>
 </template>
@@ -47,6 +75,40 @@ async function logOut() {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+}
+
+.top h1 {
+  font-size: 1.4rem;
+}
+
+.top .button {
+  padding: 0.5rem 0.8rem;
+  white-space: nowrap;
+}
+
+.top > div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+footer {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1rem -0.5rem -0.5rem;
+  font-size: 0.95rem;
+}
+
+footer > * {
+  padding: 0.5rem;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+footer button {
+  margin-left: auto;
+  color: var(--wrong);
 }
 
 .message {
