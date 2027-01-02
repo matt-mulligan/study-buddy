@@ -5,7 +5,9 @@ import type { FetchContext, FetchError } from 'ofetch'
 function useLoginRedirect() {
   const from = useRoute().fullPath
   return async ({ response }: FetchContext) => {
-    if (response?.status === 401) await navigateTo({ path: '/login', query: from === '/' ? {} : { next: from } })
+    if (response?.status !== 401) return
+    forgetAccount()
+    await navigateTo({ path: '/login', query: from === '/' ? {} : { next: from } })
   }
 }
 

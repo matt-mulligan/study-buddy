@@ -1,6 +1,6 @@
 # Study Buddy: design
 
-Status: build steps 1 to 5 are built. Editing in the app is next.
+Status: build steps 1 to 6 are built. Editing in the app is next.
 
 ## Goals
 
@@ -10,7 +10,7 @@ Status: build steps 1 to 5 are built. Editing in the app is next.
 
 ### Not in the first version
 
-- Several users per deployment, sharing, or public sign-up
+- Sharing between users, or sign-up without a code
 - Scored tests
 - Offline study
 - Image and audio uploads
@@ -81,11 +81,19 @@ Every table also has `id` (UUID), `created_at` and `updated_at`, except `attempt
 
 ### users
 
-One row, created at setup. Owned data points to it from the start, so more users can be added without restructuring.
+| Column | Type | Notes |
+|---|---|---|
+| `username` | text | Unique. 3 to 30 lowercase letters, numbers, `-` and `_`. Null until the owner has set up their account |
+| `password_hash` | text | `scrypt`, with its settings and salt |
+| `is_owner` | boolean | True for one row, which is created by the first migration |
+| `session_version` | integer | Goes up to log out every device |
+| `reset_hash`, `reset_expires` | text, timestamp | For a one-time link to choose a new password. Only a hash of the link's token is kept |
+
+Everything else belongs to a user, directly or through a collection, and is deleted with them. There are no email addresses, so nothing has to be sent and no contact details are held.
 
 ### login_attempts
 
-Wrong passwords, by network address. Has no `updated_at`.
+Wrong passwords, sign-up codes and site passwords, by network address. Has no `updated_at`.
 
 ### collections
 
@@ -447,14 +455,15 @@ The import page can copy instructions for an AI, which describe the format, expl
 
 | What | Where |
 |---|---|
-| Time zone, starting batch size, longest gap. Later: site name, theme colours, enabled exercise types | `backend/study.toml` |
-| `DATABASE_URL`, `APP_PASSWORD`, `SESSION_SECRET` | Environment variables |
+| Time zone, starting batch size, longest gap, most users. Later: site name, theme colours, enabled exercise types | `backend/study.toml` |
+| `DATABASE_URL`, `APP_PASSWORD`, `SESSION_SECRET`, `SIGNUP_CODE` | Environment variables |
 | Sections, item types and templates | Database, through import or the app |
 
 ```toml
 timezone = "Australia/Sydney"
 batch_size = 20
 max_gap_days = 60
+max_users = 20
 ```
 
 The frontend reads the settings it needs from `GET /api/config`, so there is only one file to edit.
@@ -471,12 +480,29 @@ No subject-specific content or logic belongs in the source. Sample collections l
 | Database access | SQLAlchemy, with Alembic for migrations |
 | Validation | Pydantic, plus checks of each item against its type's `fields` |
 | Scheduling | `fsrs` (Python) |
-| Login | One password and a signed session cookie |
+| Login | Usernames and passwords (`scrypt`, built into Python), and a signed session cookie |
 | Tests | pytest for the backend, Vitest for the frontend |
 
-Every API route requires login, except login, logout, `/api/config` and `/api/health`. This includes the API docs. The frontend's files are public but contain no study data. The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`. It lasts 90 days, and changing the password or `SESSION_SECRET` logs out every device. If either is missing, nobody can log in.
+### Accounts
 
-After 5 wrong passwords in 15 minutes, an address has to wait. Wrong attempts are kept in a small database table for a day, since nothing is kept in memory.
+- **The owner** is whoever deployed the site. The first time, it asks for `APP_PASSWORD` and then a username and password. The owner account exists from the start, so anything saved before there were several users stays with it. `APP_PASSWORD` can set a new username and password for the owner at any time, in case they are forgotten.
+- **Everyone else signs up** with `SIGNUP_CODE`, which the owner passes on as a link. It must be at least 16 characters, so that bots cannot guess it. Without one, sign-ups are closed. `max_users` limits the damage if it leaks.
+- **The owner's page** lists usernames, removes people, and makes a one-time link for someone to choose a new password. The link lasts 3 days. It does not show what anyone studies.
+- **People see only their own data.** Every query is limited to the current user, and asking for anyone else's gives the same answer as asking for something that does not exist.
+
+Passwords are at least 10 characters. Changing or resetting one logs out that person's other devices. People can delete their own account, except for the owner.
+
+Codes and tokens in links come after a `#`, so they are never sent to the server as part of an address, where they could end up in logs.
+
+Answers waiting in the browser are kept with the user who gave them, and the backend refuses any that arrive under another login. Otherwise, sharing a device could save them to the wrong person.
+
+### Login
+
+Every API route requires login, except `/api/health`, `/api/config` and those for logging in, signing up and choosing a new password. This includes the API docs. The frontend's files are public but contain no study data. The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`, and lasts 90 days. It is checked against the user on every request, so removing someone takes effect at once. Changing `SESSION_SECRET` logs out everyone, and nobody can log in without it.
+
+After 5 wrong tries in 15 minutes, an address has to wait. This counts passwords, codes and the site password together. A successful login does not clear the count, as someone with an account could then guess for ever. Wrong tries are kept in a small database table for a day, since nothing is kept in memory.
+
+### Deploying
 
 Migrations run during each deploy, against that deploy's own database. Each preview branch gets its own copy of the database, so it cannot change the live one. If a migration fails, the deploy stops. The old version keeps running while a migration is applied, so migrations must not break it.
 
@@ -489,9 +515,10 @@ The database and backend should be in the same region. Prompts and answers are s
 3. **Persistence**, in three parts: database and login; JSON import; saved progress and scheduling
 4. **Hints and explanations**
 5. **More exercises:** multiple choice and typed answers
-6. **Editing:** create and edit collections, sections, item types and items in the app, CSV import, export
-7. **Sharing:** Deploy to Vercel button, Docker Compose, setup guide, licence
-8. **Later:** stats, home screen install, pronunciation, scored tests, several users
+6. **Several users**
+7. **Editing:** create and edit collections, sections, item types and items in the app, CSV import, export
+8. **Sharing:** Deploy to Vercel button, Docker Compose, setup guide, licence
+9. **Later:** stats, home screen install, pronunciation, scored tests, sharing between users, a time zone per user
 
 ## Questions to settle
 

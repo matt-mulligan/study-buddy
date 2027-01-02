@@ -21,7 +21,9 @@ async function load(practise = false) {
     // Answers that have not arrived yet would come straight back as due.
     await outbox.flush()
     const limit = parseBatchSize(deviceStore.get('batch-size'), Infinity) ?? undefined
-    data.value = await call<StudySession>(`${url}/session`, { query: { section, limit, practise } })
+    const session = call<StudySession>(`${url}/session`, { query: { section, limit, practise } })
+    // Answers are saved with who gave them, so that has to be known first.
+    ;[data.value] = await Promise.all([session, loadAccount()])
     start(data.value.questions)
   }
   catch (reason) {

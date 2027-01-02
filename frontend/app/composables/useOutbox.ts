@@ -1,4 +1,5 @@
 import type { FetchError } from 'ofetch'
+import { account, loadAccount } from './useAccount'
 import type { Job, Outcome } from '~/utils/outbox'
 
 /** Seconds between tries. The last one repeats. */
@@ -17,11 +18,11 @@ async function send(job: Job): Promise<Outcome> {
   try {
     const options = { timeout: 20_000, retry: 0, keepalive: true } as const
     if (job.kind === 'undo') {
-      await $fetch<unknown>(`/api/attempts/${job.id}`, { ...options, method: 'DELETE' })
+      await $fetch<unknown>(`/api/attempts/${job.id}`, { ...options, method: 'DELETE', query: { user: job.user } })
     }
     else {
       const secondsAgo = Math.max(0, (Date.now() - job.givenAt) / 1000)
-      await $fetch<unknown>('/api/attempts', { ...options, method: 'POST', body: { ...job.answer, id: job.id, secondsAgo } })
+      await $fetch<unknown>('/api/attempts', { ...options, method: 'POST', body: { ...job.answer, id: job.id, user: job.user, secondsAgo } })
     }
     return 'sent'
   }
@@ -34,14 +35,32 @@ async function send(job: Job): Promise<Outcome> {
   }
 }
 
-const outbox = createOutbox(deviceStore, send, (waiting) => {
+/** Answers from before there were accounts are the owner's, who was the only person then. */
+function isMine(job: Job) {
+  return job.user ? job.user === account.value?.id : Boolean(account.value?.isOwner)
+}
+
+const outbox = createOutbox(deviceStore, isMine, send, (waiting) => {
   if (!waiting || unsent.value) unsent.value = waiting
 })
+
+/** Finds out who is logged in, to know whose answers to send. */
+async function knowAccount(): Promise<boolean> {
+  try {
+    await loadAccount()
+    return true
+  }
+  catch (error) {
+    loggedOut.value = (error as FetchError).statusCode === 401
+    return false
+  }
+}
 
 /** Sends what is waiting, and keeps trying if that fails. */
 async function flush(): Promise<boolean> {
   clearTimeout(timer)
-  const done = await outbox.flush()
+  if (outbox.isEmpty()) return true
+  const done = await knowAccount() && await outbox.flush()
   clearTimeout(timer)
   if (done) {
     failures = 0
@@ -70,12 +89,12 @@ export function useOutbox() {
     flush,
     save(answer: Extract<Job, { kind: 'answer' }>['answer']): string {
       const id = newId()
-      outbox.add({ kind: 'answer', id, givenAt: Date.now(), answer })
+      outbox.add({ kind: 'answer', user: account.value?.id, id, givenAt: Date.now(), answer })
       void flush()
       return id
     },
     undo(id: string) {
-      outbox.add({ kind: 'undo', id })
+      outbox.add({ kind: 'undo', user: account.value?.id, id })
       void flush()
     },
   }

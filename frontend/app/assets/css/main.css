@@ -71,3 +71,15 @@ button:disabled {
   color: var(--text);
   text-decoration: none;
 }
+
+/* A button that looks like a link. */
+.link:is(button) {
+  padding: 0.4rem 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+}
+
+.link.danger:is(button) {
+  color: var(--wrong);
+}

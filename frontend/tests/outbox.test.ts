@@ -17,7 +17,7 @@ const store = {
   },
 }
 
-const make = (using = store) => createOutbox(using, async (job) => {
+const make = (using = store, me?: string) => createOutbox(using, job => job.user === me, async (job) => {
   sent.push(`${job.kind} ${job.id}`)
   return reply(job)
 }, () => {})
@@ -88,6 +88,20 @@ describe('outbox', () => {
     arrive('sent')
     await done
     expect(sent).toEqual(['answer a', 'undo a'])
+  })
+
+  it('leaves other people’s answers for them', async () => {
+    const sam = make(store, 'sam')
+    sam.add({ ...answer('a'), user: 'sam' })
+    const alex = make(store, 'alex')
+    alex.add({ ...answer('b'), user: 'alex' })
+    expect([alex.waiting(), alex.isEmpty()]).toEqual([1, false])
+    expect(await alex.flush()).toBe(true)
+    expect(sent).toEqual(['answer b'])
+    expect([alex.waiting(), sam.waiting()]).toEqual([0, 1])
+    await sam.flush()
+    expect(sent).toEqual(['answer b', 'answer a'])
+    expect(sam.isEmpty()).toBe(true)
   })
 
   it('works without storage', async () => {

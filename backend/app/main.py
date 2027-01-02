@@ -4,9 +4,10 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, PlainTextResponse
-from pydantic import Field
 
+from app import accounts
 from app.database import Database
 from app.schemas import (
     AttemptRequest,
@@ -22,6 +23,7 @@ from app.schemas import (
     StudySession,
 )
 from app.services import auth, files, imports, library, progress
+from app.services.auth import CurrentUser
 from app.services.collections import summarise
 from app.services.instructions import instructions
 from app.services.exercises import prepare
@@ -32,7 +34,7 @@ from app.settings import MAX_BATCH, SetupError, study_settings
 logger = logging.getLogger(__name__)
 
 # Everything else needs a login, including the API docs.
-OPEN_PATHS = {"/api/health", "/api/config", "/api/login", "/api/logout"}
+OPEN_PATHS = {"/api/health", "/api/config", *accounts.OPEN_PATHS}
 
 app = FastAPI(
     title="Study Buddy",
@@ -41,12 +43,14 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
 )
 
+app.include_router(accounts.router)
+
 
 @app.middleware("http")
 async def require_login(request: Request, call_next):
     if request.url.path not in OPEN_PATHS:
-        request.state.user_id = auth.current_user(request)
-        if request.state.user_id is None:
+        request.state.account = await run_in_threadpool(auth.find_account, request)
+        if request.state.account is None:
             return JSONResponse({"detail": "Please log in"}, 401)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
@@ -59,17 +63,15 @@ def setup_error(request: Request, error: SetupError):
     return JSONResponse({"detail": f"Setup is not finished: {error}"}, 503)
 
 
+@app.exception_handler(auth.Refused)
+def refused(request: Request, error: auth.Refused):
+    return JSONResponse({"detail": str(error)}, error.status)
+
+
 @app.exception_handler(files.BadFile)
 def bad_file(request: Request, error: files.BadFile):
     body = Problems(detail="This file cannot be imported", problems=error.problems)
     return JSONResponse(body.model_dump(by_alias=True), 422)
-
-
-def current_user_id(request: Request) -> UUID:
-    return request.state.user_id
-
-
-CurrentUser = Annotated[UUID, Depends(current_user_id)]
 
 
 def requested_collection(key: str, db: Database, user_id: CurrentUser) -> Collection:
@@ -96,26 +98,6 @@ def health() -> Health:
 def config() -> Config:
     """Settings the frontend needs. Anyone can read these."""
     return Config(batch_size=study_settings().batch_size, max_batch_size=MAX_BATCH)
-
-
-class Login(Schema):
-    password: Annotated[str, Field(max_length=1000)]
-
-
-@app.post("/api/login", status_code=204)
-def log_in(login: Login, request: Request, response: Response, db: Database) -> None:
-    try:
-        user_id = auth.log_in(db, login.password, auth.client_address(request))
-    except auth.TooManyAttempts:
-        raise HTTPException(429, "Too many wrong passwords. Try again in 15 minutes") from None
-    except auth.WrongPassword:
-        raise HTTPException(403, "That password is not right") from None
-    auth.remember(response, user_id)
-
-
-@app.post("/api/logout", status_code=204)
-def log_out(response: Response) -> None:
-    auth.forget(response)
 
 
 @app.get("/api/collections")
@@ -157,8 +139,15 @@ def start_session(
     )
 
 
+def same_person(answered: UUID | None, logged_in: UUID) -> None:
+    """Answers can wait on a device until after someone else has logged in."""
+    if answered not in (None, logged_in):
+        raise HTTPException(401, "Someone else is logged in on this device")
+
+
 @app.post("/api/attempts", status_code=204)
 def save_attempt(request: AttemptRequest, db: Database, user_id: CurrentUser) -> None:
+    same_person(request.user, user_id)
     try:
         progress.add_attempt(db, user_id, request)
     except progress.UnknownQuestion:
@@ -169,7 +158,8 @@ def save_attempt(request: AttemptRequest, db: Database, user_id: CurrentUser) ->
 
 
 @app.delete("/api/attempts/{attempt_id}", status_code=204)
-def undo_attempt(attempt_id: UUID, db: Database, user_id: CurrentUser) -> None:
+def undo_attempt(attempt_id: UUID, db: Database, user_id: CurrentUser, user: UUID | None = None) -> None:
+    same_person(user, user_id)
     try:
         progress.undo_attempt(db, user_id, attempt_id)
     except progress.AnsweredSince:

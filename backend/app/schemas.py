@@ -297,6 +297,8 @@ class StudySession(Schema):
 class AttemptRequest(Schema):
     # Chosen by the browser, so that sending an answer twice saves it once.
     id: UUID
+    # Who gave the answer, as the browser knows it.
+    user: UUID | None = None
     collection: str
     question: str
     # One for each part of the answer.

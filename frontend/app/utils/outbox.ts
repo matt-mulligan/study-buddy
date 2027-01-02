@@ -1,9 +1,10 @@
 import type { AttemptRequest } from '../types'
 
 /** Something to tell the backend. Kept until it has been received. */
-export type Job =
+export type Job = { /** Who gave the answer. */ user?: string } & (
   | { kind: 'answer', id: string, givenAt: number, answer: Omit<AttemptRequest, 'id' | 'secondsAgo'> }
   | { kind: 'undo', id: string }
+)
 
 /** What became of a job: it arrived, it is worth trying again, or it can never work. */
 export type Outcome = 'sent' | 'retry' | 'refused'
@@ -21,8 +22,14 @@ export function failure(status?: number): Outcome {
 /**
  * Sends answers one at a time and in order, so that each builds on the one before.
  * They are also kept on the device, in case the page is closed before they are sent.
+ * People can share a device, so `mine` says which to send. The rest wait for whoever gave them.
  */
-export function createOutbox(store: Store, send: (job: Job) => Promise<Outcome>, changed: (waiting: number) => void) {
+export function createOutbox(
+  store: Store,
+  mine: (job: Job) => boolean,
+  send: (job: Job) => Promise<Outcome>,
+  changed: (waiting: number) => void,
+) {
   let memory: Job[] = []
   let stored = true
   let sending: Job | undefined
@@ -43,7 +50,7 @@ export function createOutbox(store: Store, send: (job: Job) => Promise<Outcome>,
   function write(jobs: Job[]) {
     memory = jobs
     stored = store.set('outbox', JSON.stringify(jobs))
-    changed(jobs.length)
+    changed(jobs.filter(mine).length)
   }
 
   function same(a: Job, b?: Job) {
@@ -65,7 +72,7 @@ export function createOutbox(store: Store, send: (job: Job) => Promise<Outcome>,
   const tried = new Set<string>()
 
   async function run() {
-    for (let job = read()[0]; job; job = read()[0]) {
+    for (let job = read().find(mine); job; job = read().find(mine)) {
       sending = job
       tried.add(job.id)
       const outcome = await send(job).catch(() => 'retry' as const)
@@ -83,5 +90,5 @@ export function createOutbox(store: Store, send: (job: Job) => Promise<Outcome>,
     return running
   }
 
-  return { add, flush, waiting: () => read().length }
+  return { add, flush, waiting: () => read().filter(mine).length, isEmpty: () => !read().length }
 }

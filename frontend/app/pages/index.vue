@@ -23,11 +23,6 @@ async function remove(collection: CollectionSummary) {
   }
   await refresh()
 }
-
-async function logOut() {
-  await $fetch('/api/logout', { method: 'POST' })
-  await navigateTo('/login')
-}
 </script>
 
 <template>
@@ -36,7 +31,7 @@ async function logOut() {
       <h1>Study Buddy</h1>
       <div>
         <NuxtLink class="button" to="/import">Import</NuxtLink>
-        <button type="button" class="button" @click="logOut">Log out</button>
+        <NuxtLink class="button" to="/account">Account</NuxtLink>
       </div>
     </div>
 
@@ -62,7 +57,7 @@ async function logOut() {
             <p v-if="collection.description" class="muted">{{ collection.description }}</p>
             <p>
               <strong>{{ describeWaiting(collection.waiting) }}</strong>{{ ' ' }}
-              <span class="muted">({{ collection.questionCount }} cards)</span>
+              <span class="muted">({{ collection.questionCount }} {{ collection.questionCount === 1 ? 'card' : 'cards' }})</span>
             </p>
           </div>
           <NuxtLink v-if="collection.questionCount" class="button" :to="`/study/${collection.key}`" :aria-label="`Study ${collection.name}`">

@@ -40,9 +40,19 @@ def belongs_to(table: str) -> Mapped[Any]:
 class User(Editable, Base):
     __tablename__ = "users"
 
+    # Both are empty until the owner has set up their account.
+    username: Mapped[str | None] = mapped_column(unique=True)
+    password_hash: Mapped[str | None]
+    is_owner: Mapped[bool] = mapped_column(server_default=false())
+    # Goes up to log out every device.
+    session_version: Mapped[int] = mapped_column(server_default="1")
+    # For a one-time link to choose a new password.
+    reset_hash: Mapped[str | None]
+    reset_expires: Mapped[datetime | None]
+
 
 class LoginAttempt(Base):
-    """A wrong password. Used to slow down guessing, and deleted after a day."""
+    """A wrong password or code. Used to slow down guessing, and deleted after a day."""
 
     __tablename__ = "login_attempts"
     __table_args__ = (Index(None, "address", "created_at"),)

@@ -5,6 +5,7 @@ const route = useRoute()
 watch(loggedOut, (out) => {
   if (!out || route.path === '/login') return
   loggedOut.value = false
+  forgetAccount()
   void navigateTo({ path: '/login', query: { next: route.fullPath } })
 }, { immediate: true })
 </script>

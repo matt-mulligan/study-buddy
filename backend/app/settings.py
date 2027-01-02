@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 SETTINGS_FILE = Path(__file__).parents[1] / "study.toml"
 MIN_SECRET_LENGTH = 32
+MIN_SIGNUP_CODE_LENGTH = 16
 MAX_BATCH = 500
 
 
@@ -23,6 +24,7 @@ class StudySettings(BaseModel):
     timezone: ZoneInfo = ZoneInfo("UTC")
     batch_size: int = Field(default=20, ge=1, le=MAX_BATCH)
     max_gap_days: int = Field(default=60, ge=1, le=36500)
+    max_users: int = Field(default=20, ge=1)
 
 
 def read_settings(content: str) -> StudySettings:
@@ -59,6 +61,14 @@ def app_password() -> str:
     if not password:
         raise SetupError("APP_PASSWORD is not set")
     return password
+
+
+def signup_code() -> str | None:
+    """What people need to sign up. None if sign-ups are closed."""
+    code = os.getenv("SIGNUP_CODE")
+    if code and len(code) < MIN_SIGNUP_CODE_LENGTH:
+        raise SetupError(f"SIGNUP_CODE must be at least {MIN_SIGNUP_CODE_LENGTH} characters")
+    return code or None
 
 
 def session_secret() -> str:

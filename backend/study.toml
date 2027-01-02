@@ -8,3 +8,6 @@ batch_size = 20
 
 # The longest a card can go without being asked again.
 max_gap_days = 60
+
+# The most people who can have an account, including you.
+max_users = 20
