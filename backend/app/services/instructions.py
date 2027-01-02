@@ -11,6 +11,8 @@ Rules:
 - "values" holds one entry per field, by the field's key. Leave out optional fields that do not apply. Never use null or empty text.
 - A "list" field takes a list of text, such as ["to run", "to walk"]. A "choice" field takes one of its "choices". All other values are text.
 - "section" is optional. It is a path of keys such as "verbs/sports".
+- Hints are shown before answering, and explanations afterwards. Both are optional, so leave them out where they would not help.
+- A hint must never contain the answer, or a translation of it. What helps in one direction can give away the other, so questions asked in opposite directions need their own hints.
 - Check that every fact, spelling and translation is right. Leave an item out if you are not sure.
 """
 
@@ -26,7 +28,7 @@ For simple cards with a front and a back, use this format:
   "name": "Chemistry",
   "description": "Symbols for common elements",
   "items": [
-    { "key": "gold", "section": "metals", "values": { "front": "Symbol for gold", "back": "Au" } },
+    { "key": "gold", "section": "metals", "values": { "front": "Symbol for gold", "back": "Au", "hint": "Two letters, not starting with G", "explanation": "From aurum, the Latin word for gold" } },
     { "key": "oxygen", "section": "gases", "values": { "front": "Symbol for oxygen", "back": "O" } }
   ]
 }
@@ -47,23 +49,26 @@ If each item has more than two facts, define your own item types instead. Each h
         { "key": "word", "label": "French", "type": "text", "required": true, "lang": "fr" },
         { "key": "meaning", "label": "English", "type": "list", "required": true },
         { "key": "present", "label": "Present", "type": "text", "lang": "fr" },
-        { "key": "future", "label": "Future", "type": "text", "lang": "fr" }
+        { "key": "future", "label": "Future", "type": "text", "lang": "fr" },
+        { "key": "hint-english", "label": "Hint for the English", "type": "text" },
+        { "key": "hint-french", "label": "Hint for the French", "type": "text" },
+        { "key": "note", "label": "Explanation", "type": "text" }
       ],
       "templates": [
-        { "key": "recognise", "name": "French to English", "type": "flip", "prompt": "{{word}}", "answer": "meaning" },
-        { "key": "recall", "name": "English to French", "type": "flip", "prompt": "{{meaning}}", "answer": "word" },
+        { "key": "recognise", "name": "French to English", "type": "flip", "prompt": "{{word}}", "answer": "meaning", "hint": "{{hint-english}}", "explanation": "{{note}}" },
+        { "key": "recall", "name": "English to French", "type": "flip", "prompt": "{{meaning}}", "answer": "word", "hint": "{{hint-french}}", "explanation": "{{note}}" },
         { "key": "tenses", "name": "Tenses", "type": "flip", "prompt": "Conjugate {{word}}", "answer": ["present", "future"] }
       ]
     }
   ],
   "sections": [{ "path": "verbs", "name": "Verbs" }],
   "items": [
-    { "key": "parler", "type": "verb", "section": "verbs", "values": { "word": "parler", "meaning": ["to speak"], "present": "il parle", "future": "il parlera" } }
+    { "key": "parler", "type": "verb", "section": "verbs", "values": { "word": "parler", "meaning": ["to speak"], "present": "il parle", "future": "il parlera", "hint-english": "Think of a parlour, a room for conversation", "hint-french": "Starts with P", "note": "A regular -er verb, so many others follow its pattern" } }
   ]
 }
 ```
 
-"lang" is the language of a field, so that it is read aloud by the right voice. "answer" is one field, or a list of up to 6.
+"lang" is the language of a field, so that it is read aloud by the right voice. "answer" is one field, or a list of up to 6. "hint" and "explanation" are optional, and can use fields and fixed text just like "prompt".
 
 """
 

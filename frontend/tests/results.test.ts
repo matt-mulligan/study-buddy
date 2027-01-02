@@ -9,4 +9,5 @@ it.each([
   [['wrong', 'partial'], 'partial'],
 ] as const)('%j is %s overall', (marks, expected) => {
   expect(overallResult([...marks])).toBe(expected)
+  expect(overallResult([...marks], true)).toBe(expected === 'right' ? 'partial' : expected)
 })

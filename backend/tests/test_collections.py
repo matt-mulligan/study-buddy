@@ -84,6 +84,38 @@ def test_several_answers():
     assert "milch:recognise" not in [q.id for q in questions]
 
 
+def with_help(hint="Like an English {{note}}", explanation="{{word}}: {{note}}"):
+    data = change(("itemTypes", 0, "templates", 0, "hint"), hint)
+    data["itemTypes"][0]["templates"][0]["explanation"] = explanation
+    data["itemTypes"][0]["fields"].append({"key": "note", "label": "Note"})
+    data["items"][0]["values"]["note"] = "hunting dog"
+    return data
+
+
+def test_hints_and_explanations():
+    hund, plural, milch, _ = questions_for(Collection.model_validate(with_help()))
+    assert phrases(hund.hint) == [("Like an English ", "en"), ("hunting dog", "en")]
+    assert phrases(hund.explanation) == [("Hund", "de"), (": ", "en"), ("hunting dog", "en")]
+    # Without the note there is no help, but the question is still asked.
+    assert (milch.id, milch.hint, milch.explanation) == ("milch:recognise", [], [])
+    assert (plural.hint, plural.explanation) == ([], [])
+
+
+def test_a_hint_cannot_use_the_answer():
+    with pytest.raises(BadFile) as error:
+        check(with_help(hint="It means {{meaning}}"))
+    assert error.value.problems == ["template 'recognise': the hint gives away the answer, as it uses 'meaning'"]
+    check(with_help(explanation="It means {{meaning}}"))
+
+
+def test_basic_cards_can_have_help():
+    values = {"front": "Gold", "back": "Au", "hint": "Two letters", "explanation": "From aurum"}
+    data = {"version": 1, "key": "c", "name": "C", "items": [{"key": "gold", "values": values}]}
+    [question] = questions_for(Collection.model_validate(data))
+    assert phrases(question.hint) == [("Two letters", "en")]
+    assert phrases(question.explanation) == [("From aurum", "en")]
+
+
 def test_section_includes_everything_below_but_not_similar_names():
     collection = Collection.model_validate(SAMPLE)
     assert ids(collection, "a") == ["hund:recognise", "hund:plural", "milch:recognise"]
@@ -124,6 +156,7 @@ def change(path, value):
         (("itemTypes", 0, "templates", 0, "prompt"), "{{wrod}}", "template 'recognise': there is no field 'wrod'"),
         (("itemTypes", 0, "templates", 0, "answer"), ["meaning", "wrod"], "there is no field 'wrod'"),
         (("itemTypes", 0, "templates", 0, "answer"), ["meaning", "meaning"], "'meaning' appears more than once"),
+        (("itemTypes", 0, "templates", 0, "hint"), "{{wrod}}", "template 'recognise': there is no field 'wrod'"),
         (("itemTypes", 0, "templates", 2, "answer"), ["gender", "word"], "only 'flip' can have several answers"),
     ],
 )

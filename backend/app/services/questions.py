@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from random import Random
 
-from app.schemas import PLACEHOLDER, Answer, Collection, Item, ItemType, Phrase, Question, Template
+from app.schemas import PLACEHOLDER, Answer, Collection, Item, ItemType, Phrase, Question, Template, fields_in
 from app.services.scheduling import Schedule
 
 # Exercise types the app can show so far. Templates of other types are skipped.
@@ -51,23 +51,29 @@ def build_question(collection: Collection, item: Item, item_type: ItemType, temp
         text = ", ".join(value) if isinstance(value, list) else value
         return Phrase(text=text, lang=item_type.field(key).lang or collection.lang)
 
-    # Splitting on a pattern with one group gives fixed text and field keys in turn.
-    pieces = PLACEHOLDER.split(template.prompt)
-    prompt = [
-        phrase(piece) if i % 2 else Phrase(text=piece, lang=collection.lang)
-        for i, piece in enumerate(pieces)
-        if piece
-    ]
+    def phrases(text: str | None) -> list[Phrase]:
+        """Nothing at all if the item has no value for one of the fields."""
+        if text is None or any(key not in item.values for key in fields_in(text)):
+            return []
+        # Splitting on a pattern with one group gives fixed text and field keys in turn.
+        return [
+            phrase(piece) if i % 2 else Phrase(text=piece, lang=collection.lang)
+            for i, piece in enumerate(PLACEHOLDER.split(text))
+            if piece
+        ]
+
     return Question(
         id=question_id(item, template),
         item_key=item.key,
         type=template.type,
         label=Phrase(text=template.name, lang=collection.lang) if template.name else None,
-        prompt=prompt,
+        prompt=phrases(template.prompt),
         answers=[
             Answer(key=key, label=item_type.field(key).label, **phrase(key).model_dump())
             for key in template.answer
         ],
+        hint=phrases(template.hint),
+        explanation=phrases(template.explanation),
     )
 
 

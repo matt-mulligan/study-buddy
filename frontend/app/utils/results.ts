@@ -6,9 +6,10 @@ export const RESULTS: { result: Result, label: string, symbol: string }[] = [
   { result: 'right', label: 'Nailed it', symbol: '✓' },
 ]
 
-/** The result for a multi-part question, from the mark given to each part. */
-export function overallResult(marks: Result[]): Result {
-  if (marks.every(m => m === 'right')) return 'right'
+/** The result for the whole question, from the mark given to each part. The backend works it out the same way. */
+export function overallResult(marks: Result[], hintUsed = false): Result {
+  // Needing help is not knowing it completely.
+  if (marks.every(m => m === 'right')) return hintUsed ? 'partial' : 'right'
   if (marks.every(m => m === 'wrong')) return 'wrong'
   return 'partial'
 }

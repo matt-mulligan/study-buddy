@@ -92,6 +92,7 @@ def test_only_wrong_counts_in_practice():
 )
 def test_overall_result(marks, expected):
     assert overall_result(marks) == expected
+    assert overall_result(marks, hint_used=True) == ("partial" if expected == "right" else expected)
 
 
 @pytest.mark.parametrize(

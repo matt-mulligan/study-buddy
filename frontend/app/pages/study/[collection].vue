@@ -31,11 +31,11 @@ async function load(practise = false) {
 }
 
 const {
-  current, revealed, finished, total, counts, turn, multiPart, marks, allMarked, canUndo,
-  start, reveal, answer, undo, mark, markNext, submitMarks,
+  current, revealed, hintUsed, finished, total, counts, turn, multiPart, marks, allMarked, canUndo,
+  start, reveal, showHint, answer, undo, mark, markNext, submitMarks,
 } = useStudySession({
-  save: (question, given, durationMs) => outbox.save({
-    collection: String(route.params.collection), question: question.id, marks: given, durationMs,
+  save: (question, given, durationMs, hintUsed) => outbox.save({
+    collection: String(route.params.collection), question: question.id, marks: given, durationMs, hintUsed,
   }),
   undo: outbox.undo,
 })
@@ -51,7 +51,7 @@ useHead({ title: () => data.value ? `${data.value.title} · Study Buddy` : 'Stud
 const missingVoices = computed(() => {
   const question = current.value
   if (!question) return []
-  const langs = new Set([...question.prompt, ...question.answers].map(p => p.lang))
+  const langs = new Set([...question.prompt, ...question.hint, ...question.answers].map(p => p.lang))
   return [...langs].filter(lang => !canSpeak([{ text: '', lang }])).map(languageName)
 })
 
@@ -68,7 +68,7 @@ function readCard(withLabel = false) {
   const question = current.value
   if (!question) return stop()
   if (revealed.value) return speak(...question.answers.map(answer => partAloud(answer)))
-  speak(withLabel && question.label ? [question.label] : [], question.prompt)
+  speak(withLabel && question.label ? [question.label] : [], question.prompt, hintUsed.value ? question.hint : [])
 }
 
 /** With several parts, say which one is being read. */
@@ -79,6 +79,11 @@ function partAloud(answer: Phrase & { label: string }): Phrase[] {
 
 // Voices can arrive after the first card, so wait for them too.
 watch([turn, revealed, available, autoRead], () => autoRead.value ? readCard(true) : stop())
+
+// The question has just been read, so only read the hint.
+watch(hintUsed, (used) => {
+  if (used && !revealed.value && autoRead.value) speak(current.value!.hint)
+})
 
 // After a mouse click, let go of the button so that space goes back to flipping cards.
 function releaseFocus(event: MouseEvent) {
@@ -100,6 +105,9 @@ function onKeydown(event: KeyboardEvent) {
   }
   else if (event.key.toLowerCase() === 'r') {
     readCard()
+  }
+  else if (event.key.toLowerCase() === 'h') {
+    showHint()
   }
   else if (keys[event.key]) {
     if (multiPart.value) markNext(keys[event.key]!)
@@ -152,14 +160,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         :key="turn"
         :question="current"
         :revealed="revealed"
+        :hint-used="hintUsed"
         :marks="marks"
         :can-speak="canSpeak"
         @reveal="reveal"
+        @hint="showHint"
         @speak="speak($event)"
         @mark="mark"
       />
       <div class="actions">
-        <ResultButtons v-if="revealed && !multiPart" @answer="answer" />
+        <p v-if="revealed && hintUsed" class="note muted">Hint used, so this is partial at most.</p>
+        <ResultButtons v-if="revealed && !multiPart" :hint-used="hintUsed" @answer="answer" />
         <div v-else-if="revealed" class="part-actions">
           <button type="button" class="button" @click="answer('right')">Nailed all</button>
           <button type="button" class="button" :disabled="!allMarked" @click="submitMarks">
@@ -238,7 +249,7 @@ h1 {
   font-size: 0.9rem;
 }
 
-.actions:has(.part-actions) {
+.actions:has(button) {
   position: sticky;
   bottom: 0;
   padding: 0.5rem 0;

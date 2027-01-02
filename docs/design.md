@@ -1,6 +1,6 @@
 # Study Buddy: design
 
-Status: build steps 1 to 3 are built. More exercises are next.
+Status: build steps 1 to 4 are built. More exercises are next.
 
 ## Goals
 
@@ -128,7 +128,7 @@ A field definition has:
 | `choices` | For `choice` only, e.g. `["der", "die", "das"]` |
 | `lang` | Optional language code, e.g. `de`, used for reading aloud and spellcheck |
 
-**Basic type:** a collection that defines no item types gets one called `basic`, with required `front` and `back` text fields and one flip template. It is copied in as an ordinary item type, so it can be edited like any other.
+**Basic type:** a collection that defines no item types gets one called `basic`, with required `front` and `back` text fields, optional `hint` and `explanation` fields, and one flip template that uses them. It is copied in as an ordinary item type, so it can be edited like any other.
 
 Fields and templates can be added later without affecting progress. An item's type cannot be changed once it is created.
 
@@ -155,10 +155,12 @@ An item lives in one section. Moving it keeps its progress.
 | `type` | text | `flip`, `choice` or `typed` |
 | `prompt` | text | Text with placeholders, e.g. `{{word}}` |
 | `answer` | text[] | Keys of the fields holding the answer. Files may give one key or a list of up to 6. Only `flip` allows several |
+| `hint` | text | Optional. Help to show before answering. Text with placeholders, like `prompt` |
+| `explanation` | text | Optional. Shown with the answer. Text with placeholders, like `prompt` |
 | `options` | jsonb | Settings for the type, see below |
 | `enabled` | boolean | |
 
-A template skips any item that has no value for a field it uses. A noun with no plural never gets the plural question.
+A template skips any item that has no value for a field its `prompt` or `answer` uses. A noun with no plural never gets the plural question. A missing value in the `hint` or `explanation` only leaves out that hint or explanation, and the question is still asked.
 
 ### progress
 
@@ -178,6 +180,7 @@ Progress belongs to the item and template, so editing or re-importing them keeps
 | `answered_at` | timestamp | When the answer was given, which can be before it was saved |
 | `result` | text | `wrong`, `partial` or `right`, for every exercise type |
 | `parts` | jsonb | For multi-part questions, the result of each part by field key |
+| `hint_used` | boolean | Whether the hint was shown before answering |
 | `rating` | text | What the scheduler was given: `again`, `hard` or `good`. Null when the answer was practice and changed nothing |
 | `previous` | jsonb | The progress before this answer, for undo. Null if the question was new |
 | `response` | text | What was typed or chosen |
@@ -205,6 +208,34 @@ The scheduler treats `hard` as a success and would make the gap longer, which is
 
 The scheduler's `easy` rating is not used.
 
+### Hints and explanations
+
+What helps depends on what is being asked: "related to the English word hound" helps with Hund → dog, but gives away dog → Hund. So the template chooses them, and the words themselves are ordinary fields on the item:
+
+```json
+"fields": [
+  { "key": "word", "label": "German", "required": true, "lang": "de" },
+  { "key": "meaning", "label": "English", "required": true },
+  { "key": "hint-english", "label": "Hint for the English" },
+  { "key": "hint-german", "label": "Hint for the German" },
+  { "key": "note", "label": "Explanation" }
+],
+"templates": [
+  { "key": "recognise", "type": "flip", "prompt": "{{word}}", "answer": "meaning", "hint": "{{hint-english}}", "explanation": "{{note}}" },
+  { "key": "recall", "type": "flip", "prompt": "{{meaning}}", "answer": "word", "hint": "{{hint-german}}", "explanation": "{{note}}" }
+]
+```
+
+- Templates can share a field, have one each, use fixed text, or reuse a fact, such as `"hint": "It's a {{gender}} word"`.
+- A hint cannot use a field from the template's own `answer`, as it would give the answer away. Import reports this as a mistake.
+- **Show hint** is a button, with `H` as its key, and only appears when there is a hint. It goes once the answer is shown.
+- The explanation appears below the answer, for every exercise type.
+- Both keep their line breaks and have a speaker button. With automatic reading on, a hint is read when it is shown. Explanations are only read when asked for, as they can be long.
+
+**Using the hint limits the result to `partial`**, so the gap does not grow until the question is answered without help. "Nailed it" is not offered. In a multi-part question each part can still be marked `right`, but the whole is at most `partial`. A `wrong` answer is still `wrong`. The backend applies this limit, for every exercise type.
+
+The limit lasts for one showing of the question. If it returns later in the session, the hint is hidden again.
+
 ### Scheduling
 
 Questions are scheduled in whole days, with three changes to how `fsrs` works by default:
@@ -231,7 +262,7 @@ A question is due from the start of its due day, in the site's time zone, so one
 
 A `flip` template can list several answer fields, such as the present, past and future of a verb. Each part is marked on its own:
 
-- all `right` is `right`, all `wrong` is `wrong`, and anything else is `partial`
+- all `right` is `right` (or `partial` if the hint was used), all `wrong` is `wrong`, and anything else is `partial`
 - the question has one schedule and always comes back whole
 - each part's mark is saved, to show which one is holding a question back
 
@@ -390,7 +421,7 @@ CSV import adds items of one type to an existing collection: one column per fiel
 
 Export produces the same JSON, so it also works as a content backup. It does not include progress. Exporting and importing again changes nothing.
 
-The import page can copy instructions for an AI, which describe the format and, for an existing collection, its item types and what it already has.
+The import page can copy instructions for an AI, which describe the format, explain how to write hints that do not give the answer away, and, for an existing collection, its item types and what it already has.
 
 ## Configuration
 
@@ -436,10 +467,11 @@ The database and backend should be in the same region. Prompts and answers are s
 1. **Split and prove hosting:** move Nuxt into `frontend/`, add a FastAPI `/api/health`, and confirm both work on the live domain and in the chosen region
 2. **Study loop:** flip cards served by the backend from an example file, no database
 3. **Persistence**, in three parts: database and login; JSON import; saved progress and scheduling
-4. **More exercises:** multiple choice and typed answers
-5. **Editing:** create and edit collections, sections, item types and items in the app, CSV import, export
-6. **Sharing:** Deploy to Vercel button, Docker Compose, setup guide, licence
-7. **Later:** stats, home screen install, pronunciation, scored tests, several users
+4. **Hints and explanations**
+5. **More exercises:** multiple choice and typed answers
+6. **Editing:** create and edit collections, sections, item types and items in the app, CSV import, export
+7. **Sharing:** Deploy to Vercel button, Docker Compose, setup guide, licence
+8. **Later:** stats, home screen install, pronunciation, scored tests, several users
 
 ## Questions to settle
 

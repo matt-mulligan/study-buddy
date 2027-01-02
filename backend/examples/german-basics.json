@@ -37,6 +37,21 @@
           "label": "Plural",
           "type": "text",
           "lang": "de"
+        },
+        {
+          "key": "hint-english",
+          "label": "Hint for the English",
+          "type": "text"
+        },
+        {
+          "key": "hint-german",
+          "label": "Hint for the German",
+          "type": "text"
+        },
+        {
+          "key": "note",
+          "label": "Explanation",
+          "type": "text"
         }
       ],
       "templates": [
@@ -45,14 +60,18 @@
           "name": "German to English",
           "type": "flip",
           "prompt": "{{word}}",
-          "answer": "meaning"
+          "answer": "meaning",
+          "hint": "{{hint-english}}",
+          "explanation": "{{note}}"
         },
         {
           "key": "recall",
           "name": "English to German",
           "type": "flip",
           "prompt": "{{meaning}}",
-          "answer": "word"
+          "answer": "word",
+          "hint": "{{hint-german}}",
+          "explanation": "{{note}}"
         },
         {
           "key": "plural",
@@ -214,10 +233,10 @@
     }
   ],
   "items": [
-    {"key": "hund", "type": "noun", "section": "nouns/animals", "values": {"word": "Hund", "meaning": ["dog"], "gender": "der", "plural": "Hunde"}},
+    {"key": "hund", "type": "noun", "section": "nouns/animals", "values": {"word": "Hund", "meaning": ["dog"], "gender": "der", "plural": "Hunde", "hint-english": "English has a similar word for one that hunts", "hint-german": "Starts with H", "note": "Related to the English word “hound”."}},
     {"key": "katze", "type": "noun", "section": "nouns/animals", "values": {"word": "Katze", "meaning": ["cat"], "gender": "die", "plural": "Katzen"}},
     {"key": "pferd", "type": "noun", "section": "nouns/animals", "values": {"word": "Pferd", "meaning": ["horse"], "gender": "das", "plural": "Pferde"}},
-    {"key": "vogel", "type": "noun", "section": "nouns/animals", "values": {"word": "Vogel", "meaning": ["bird"], "gender": "der", "plural": "Vögel"}},
+    {"key": "vogel", "type": "noun", "section": "nouns/animals", "values": {"word": "Vogel", "meaning": ["bird"], "gender": "der", "plural": "Vögel", "hint-english": "It has wings", "hint-german": "Starts with V, which sounds like F", "note": "Related to the English word “fowl”. The plural adds dots: Vögel."}},
     {"key": "apfel", "type": "noun", "section": "nouns/food", "values": {"word": "Apfel", "meaning": ["apple"], "gender": "der", "plural": "Äpfel"}},
     {"key": "brot", "type": "noun", "section": "nouns/food", "values": {"word": "Brot", "meaning": ["bread"], "gender": "das", "plural": "Brote"}},
     {"key": "banane", "type": "noun", "section": "nouns/food", "values": {"word": "Banane", "meaning": ["banana"], "gender": "die", "plural": "Bananen"}},

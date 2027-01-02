@@ -218,3 +218,33 @@ def test_large_collection(client, import_file):
     ]
     assert len(import_file(cards(items=items))["added"]) == 10_000
     assert client.get("/api/collections").json()[0]["questionCount"] == 10_000
+
+
+def test_adding_hints_to_cards_that_had_none(client, import_file, db):
+    """Simple collections from before hints existed keep their two fields until a file adds more."""
+    old_type = {
+        "key": "basic",
+        "name": "Basic",
+        "fields": [{"key": "front", "label": "Front", "required": True}, {"key": "back", "label": "Back", "required": True}],
+        "templates": [{"key": "card", "type": "flip", "prompt": "{{front}}", "answer": "back"}],
+    }
+    import_file(cards(itemTypes=[old_type]))
+    before = rows(db, "items"), rows(db, "templates")
+    hinted = cards()
+    hinted["items"][0]["values"]["hint"] = "Not zero"
+    assert problems(client, hinted) == ["item 'one': there is no field 'hint'"]
+
+    new_type = copy.deepcopy(old_type)
+    new_type["fields"].append({"key": "hint", "label": "Hint"})
+    new_type["templates"][0]["hint"] = "{{hint}}"
+    shown = import_file({**hinted, "itemTypes": [new_type]})
+    assert shown["changed"] == [{"title": "1", "changes": [{"label": "Hint", "before": "", "after": "Not zero"}]}]
+    assert (rows(db, "items"), rows(db, "templates")) == before
+    questions = client.get("/api/collections/cards/session").json()["questions"]
+    assert {q["itemKey"]: [p["text"] for p in q["hint"]] for q in questions} == {"one": ["Not zero"], "two": []}
+
+
+def test_ai_instructions_contain_valid_hints():
+    for block in NEW.split("```json\n")[1:]:
+        collection = check(read_json(block.split("```")[0]))
+        assert any("hint" in key for item in collection.items for key in item.values)

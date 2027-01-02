@@ -4,7 +4,7 @@
   "name": "World capitals",
   "description": "Fifteen capital cities",
   "items": [
-    {"key": "australia", "values": {"front": "Capital of Australia", "back": "Canberra"}},
+    {"key": "australia", "values": {"front": "Capital of Australia", "back": "Canberra", "hint": "Not Sydney or Melbourne", "explanation": "Chosen as a compromise between Sydney and Melbourne."}},
     {"key": "brazil", "values": {"front": "Capital of Brazil", "back": "Brasília"}},
     {"key": "canada", "values": {"front": "Capital of Canada", "back": "Ottawa"}},
     {"key": "egypt", "values": {"front": "Capital of Egypt", "back": "Cairo"}},
@@ -17,7 +17,7 @@
     {"key": "morocco", "values": {"front": "Capital of Morocco", "back": "Rabat"}},
     {"key": "new-zealand", "values": {"front": "Capital of New Zealand", "back": "Wellington"}},
     {"key": "norway", "values": {"front": "Capital of Norway", "back": "Oslo"}},
-    {"key": "turkey", "values": {"front": "Capital of Turkey", "back": "Ankara"}},
+    {"key": "turkey", "values": {"front": "Capital of Turkey", "back": "Ankara", "hint": "Not Istanbul"}},
     {"key": "vietnam", "values": {"front": "Capital of Vietnam", "back": "Hanoi"}}
   ]
 }

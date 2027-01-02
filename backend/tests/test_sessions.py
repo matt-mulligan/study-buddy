@@ -12,7 +12,7 @@ NOW = datetime.now(UTC)
 
 def make(item, template):
     return Question(
-        id=f"{item}:{template}", item_key=item, type="flip", label=None, prompt=[], answers=[],
+        id=f"{item}:{template}", item_key=item, type="flip", label=None, prompt=[], answers=[], hint=[], explanation=[],
     )
 
 

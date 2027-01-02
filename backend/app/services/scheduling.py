@@ -33,8 +33,10 @@ def start_of(day: date) -> datetime:
     return datetime.combine(day, time(), study_settings().timezone).astimezone(UTC)
 
 
-def overall_result(marks: list[Result]) -> Result:
-    return marks[0] if len(set(marks)) == 1 else "partial"
+def overall_result(marks: list[Result], hint_used: bool = False) -> Result:
+    result = marks[0] if len(set(marks)) == 1 else "partial"
+    # Needing help is not knowing it completely.
+    return "partial" if hint_used and result == "right" else result
 
 
 def counts(before: Schedule | None, result: Result, now: datetime, missed_today: bool) -> bool:

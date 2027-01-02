@@ -274,6 +274,11 @@ export interface components {
             /** Marks */
             marks: ("wrong" | "partial" | "right")[];
             /**
+             * Hintused
+             * @default false
+             */
+            hintUsed: boolean;
+            /**
              * Secondsago
              * @default 0
              */
@@ -411,6 +416,10 @@ export interface components {
             prompt: components["schemas"]["Phrase"][];
             /** Answers */
             answers: components["schemas"]["Answer"][];
+            /** Hint */
+            hint: components["schemas"]["Phrase"][];
+            /** Explanation */
+            explanation: components["schemas"]["Phrase"][];
         };
         /** Sample */
         Sample: {

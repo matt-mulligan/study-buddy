@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Index, MetaData, String, UniqueConstraint, func
+from sqlalchemy import DateTime, ForeignKey, Index, MetaData, String, UniqueConstraint, false, func
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -96,6 +96,8 @@ class Template(Editable, Base):
     type: Mapped[str]
     prompt: Mapped[str]
     answer: Mapped[list[str]]
+    hint: Mapped[str | None]
+    explanation: Mapped[str | None]
     options: Mapped[dict[str, Any]]
     enabled: Mapped[bool]
     position: Mapped[int]
@@ -142,6 +144,7 @@ class Attempt(Base):
     answered_at: Mapped[datetime]
     result: Mapped[str]
     parts: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    hint_used: Mapped[bool] = mapped_column(server_default=false())
     # What the scheduler was given. Empty for practice that changed nothing.
     rating: Mapped[str | None]
     # The progress before this answer. Empty if the question was new.

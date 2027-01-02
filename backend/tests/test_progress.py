@@ -137,6 +137,20 @@ def test_marks_for_parts(client, answer, db):
     answer("three:parts", "right", status=409)
 
 
+def test_using_the_hint_limits_the_result(client, answer, db, clock):
+    answer("one:card", "right", hintUsed=True)
+    answer("two:card", "wrong", hintUsed=True)
+    answer("three:parts", "right", "right", hintUsed=True)
+    answer("three:card", "right")
+    attempts = saved(db, "attempts")
+    assert [(a["result"], a["rating"], a["hint_used"]) for a in attempts] == [
+        ("partial", "hard", True), ("wrong", "again", True), ("partial", "hard", True), ("right", "good", False),
+    ]
+    assert attempts[2]["parts"] == {"back": "right", "past": "right"}
+    clock.tomorrow()
+    assert home(client)["waiting"]["due"] == 3
+
+
 def test_late_answers_count_for_the_day_they_were_given(client, answer, db, clock):
     clock.now += timedelta(days=3)
     answer("one:card", "wrong", secondsAgo=2 * 86400)

@@ -67,12 +67,19 @@ class Template(Schema):
         BeforeValidator(lambda value: [value] if isinstance(value, str) else value),
         Field(min_length=1, max_length=MAX_PARTS),
     ]
+    # Both are written like the prompt, and left out if the item has no value for a field they use.
+    hint: Text | None = None
+    explanation: Text | None = None
     options: dict[str, Any] = {}
     enabled: bool = True
 
     @property
     def prompt_fields(self) -> list[str]:
-        return PLACEHOLDER.findall(self.prompt)
+        return fields_in(self.prompt)
+
+
+def fields_in(text: str | None) -> list[str]:
+    return PLACEHOLDER.findall(text or "")
 
 
 class ItemType(Schema):
@@ -96,9 +103,15 @@ class ItemType(Schema):
             yield from repeats(f"{where}: answer", template.answer)
             if len(template.answer) > 1 and template.type != "flip":
                 yield f"{where}: only 'flip' can have several answers"
-            used = [*template.prompt_fields, *template.answer]
+            hint = fields_in(template.hint)
+            yield from (
+                f"{where}: the hint gives away the answer, as it uses '{key}'" for key in template.answer if key in hint
+            )
+            used = dict.fromkeys(
+                [*template.prompt_fields, *template.answer, *hint, *fields_in(template.explanation)]
+            )
             if "from" in template.options:
-                used.append(str(template.options["from"]))
+                used[str(template.options["from"])] = None
             yield from (f"{where}: there is no field '{key}'" for key in used if key not in known)
 
 
@@ -122,8 +135,19 @@ def basic_type() -> ItemType:
         fields=[
             FieldDef(key="front", label="Front", required=True),
             FieldDef(key="back", label="Back", required=True),
+            FieldDef(key="hint", label="Hint"),
+            FieldDef(key="explanation", label="Explanation"),
         ],
-        templates=[Template(key="card", type="flip", prompt="{{front}}", answer=["back"])],
+        templates=[
+            Template(
+                key="card",
+                type="flip",
+                prompt="{{front}}",
+                answer=["back"],
+                hint="{{hint}}",
+                explanation="{{explanation}}",
+            )
+        ],
     )
 
 
@@ -226,6 +250,9 @@ class Question(Schema):
     label: Phrase | None
     prompt: list[Phrase]
     answers: list[Answer]
+    # Empty if there is none.
+    hint: list[Phrase]
+    explanation: list[Phrase]
 
 
 class StudySession(Schema):
@@ -243,6 +270,7 @@ class AttemptRequest(Schema):
     question: str
     # One for each part of the answer.
     marks: Annotated[list[Result], Field(min_length=1, max_length=MAX_PARTS)]
+    hint_used: bool = False
     # How long ago the answer was given. Unlike a time, this does not rely on the device's clock being right.
     seconds_ago: Annotated[float, Field(ge=0, le=365 * 86400)] = 0
     duration_ms: Annotated[int, Field(ge=0, le=86_400_000)] | None = None

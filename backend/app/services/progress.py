@@ -81,7 +81,7 @@ def add_attempt(db: Session, user_id: UUID, request: AttemptRequest) -> None:
         # An answer can arrive after a later one from another device.
         now = max(now, before.last_review)
 
-    result = overall_result(request.marks)
+    result = overall_result(request.marks, request.hint_used)
     missed_today = db.scalar(
         select(
             exists().where(
@@ -105,6 +105,7 @@ def add_attempt(db: Session, user_id: UUID, request: AttemptRequest) -> None:
             answered_at=now,
             result=result,
             parts=dict(zip(parts, request.marks, strict=True)) if len(parts) > 1 else None,
+            hint_used=request.hint_used,
             rating=RATINGS[result].name.lower() if counted else None,
             previous=pack(before) if counted and before else None,
             duration_ms=request.duration_ms,

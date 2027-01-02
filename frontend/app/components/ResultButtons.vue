@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import type { Result } from '~/types'
 
+const props = defineProps<{ hintUsed: boolean }>()
 defineEmits<{ answer: [result: Result] }>()
+
+const offered = computed(() => RESULTS.filter(r => !(props.hintUsed && r.result === 'right')))
 </script>
 
 <template>
   <div class="results" role="group" aria-label="How did you do?">
     <button
-      v-for="({ result, label }, i) in RESULTS"
+      v-for="({ result, label }, i) in offered"
       :key="result"
       type="button"
       :class="result"
@@ -23,7 +26,8 @@ defineEmits<{ answer: [result: Result] }>()
 <style scoped>
 .results {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   gap: 0.5rem;
 }
 

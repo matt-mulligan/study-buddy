@@ -4,11 +4,13 @@ import type { Phrase, Question, Result } from '~/types'
 defineProps<{
   question: Question
   revealed: boolean
+  hintUsed: boolean
   marks: (Result | null)[]
   canSpeak: (phrases: Phrase[]) => boolean
 }>()
 defineEmits<{
   reveal: []
+  hint: []
   speak: [phrases: Phrase[]]
   mark: [part: number, result: Result]
 }>()
@@ -24,10 +26,18 @@ defineEmits<{
         <span v-for="(phrase, i) in question.prompt" :key="i" :lang="phrase.lang">{{ phrase.text }}</span>
       </p>
       <SpeakButton v-if="canSpeak(question.prompt)" label="Read the question aloud" @speak="$emit('speak', question.prompt)" />
+
+      <div v-if="question.hint.length && !revealed" class="help" aria-live="polite">
+        <button v-if="!hintUsed" type="button" class="show-hint" aria-keyshortcuts="h" @click.stop="$emit('hint')">Show hint</button>
+        <template v-else>
+          <HelpText :text="question.hint" />
+          <SpeakButton v-if="canSpeak(question.hint)" label="Read the hint aloud" @speak="$emit('speak', question.hint)" />
+        </template>
+      </div>
     </div>
 
     <div class="answer" aria-live="polite">
-      <button v-if="!revealed" type="button" class="hint muted">Tap or press space to flip</button>
+      <button v-if="!revealed" type="button" class="flip muted">Tap or press space to flip</button>
 
       <template v-else-if="question.answers.length === 1">
         <p v-for="answer in question.answers" :key="answer.key" :lang="answer.lang">{{ answer.text }}</p>
@@ -58,13 +68,18 @@ defineEmits<{
         </li>
       </ul>
     </div>
+
+    <div v-if="revealed && question.explanation.length" class="help explanation">
+      <HelpText :text="question.explanation" />
+      <SpeakButton v-if="canSpeak(question.explanation)" label="Read the explanation aloud" @speak="$emit('speak', question.explanation)" />
+    </div>
   </div>
 </template>
 
 <style scoped>
 .card {
   display: grid;
-  grid-template-rows: auto 1fr 1fr;
+  grid-template-rows: auto 1fr 1fr auto;
   min-height: 18rem;
   padding: 1.25rem;
   border: 1px solid var(--border);
@@ -75,7 +90,7 @@ defineEmits<{
 }
 
 .card:has(ul) {
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto 1fr auto auto;
 }
 
 .card.hidden {
@@ -105,11 +120,33 @@ defineEmits<{
   border-top: 1px solid var(--border);
 }
 
-.hint {
+.flip,
+.show-hint {
   padding: 0.5rem 1rem;
   border: 0;
   background: none;
   font-size: 0.95rem;
+}
+
+.show-hint {
+  min-height: 2.75rem;
+  color: var(--accent);
+}
+
+.help {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  font-size: 1.05rem;
+  line-height: 1.45;
+}
+
+.explanation {
+  justify-content: space-between;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid var(--border);
+  text-align: left;
 }
 
 ul {
