@@ -7,9 +7,6 @@ from random import Random
 from app.schemas import PLACEHOLDER, Answer, Collection, Item, ItemType, Phrase, Question, Template, fields_in
 from app.services.scheduling import Schedule
 
-# Exercise types the app can show so far. Templates of other types are skipped.
-SUPPORTED = {"flip"}
-
 # How many other questions to put between two about the same item, where possible.
 SIBLING_GAP = 3
 
@@ -29,7 +26,7 @@ def templates_for(collection: Collection, item: Item) -> list[Template]:
     return [
         template
         for template in collection.item_type(item).templates
-        if template.enabled and template.type in SUPPORTED and has_values(item, template)
+        if template.enabled and has_values(item, template)
     ]
 
 

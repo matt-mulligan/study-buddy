@@ -106,6 +106,7 @@ def add_attempt(db: Session, user_id: UUID, request: AttemptRequest) -> None:
             result=result,
             parts=dict(zip(parts, request.marks, strict=True)) if len(parts) > 1 else None,
             hint_used=request.hint_used,
+            response=request.response,
             rating=RATINGS[result].name.lower() if counted else None,
             previous=pack(before) if counted and before else None,
             duration_ms=request.duration_ms,

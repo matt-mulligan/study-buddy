@@ -278,6 +278,8 @@ export interface components {
              * @default false
              */
             hintUsed: boolean;
+            /** Response */
+            response?: string | null;
             /**
              * Secondsago
              * @default 0
@@ -420,6 +422,12 @@ export interface components {
             hint: components["schemas"]["Phrase"][];
             /** Explanation */
             explanation: components["schemas"]["Phrase"][];
+            /**
+             * Options
+             * @default []
+             */
+            options: components["schemas"]["Phrase"][];
+            typing?: components["schemas"]["Typing"] | null;
         };
         /** Sample */
         Sample: {
@@ -455,6 +463,18 @@ export interface components {
             /** Questions */
             questions: components["schemas"]["Question"][];
             waiting: components["schemas"]["Waiting"];
+        };
+        /**
+         * Typing
+         * @description What is needed to check a typed answer.
+         */
+        Typing: {
+            /** Accepted */
+            accepted: string[];
+            /** Casesensitive */
+            caseSensitive: boolean;
+            /** Letters */
+            letters: string[];
         };
         /** ValidationError */
         ValidationError: {

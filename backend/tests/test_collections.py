@@ -56,7 +56,7 @@ def test_example_keys_do_not_clash():
     assert len({s.key for s in samples()}) == len(list(EXAMPLES.glob("*.json"))) > 0
 
 
-def test_questions_skip_missing_values_and_unsupported_types():
+def test_questions_skip_missing_values():
     assert ids(Collection.model_validate(SAMPLE)) == ["hund:recognise", "hund:plural", "milch:recognise", "ei:recognise"]
 
 
@@ -158,6 +158,9 @@ def change(path, value):
         (("itemTypes", 0, "templates", 0, "answer"), ["meaning", "meaning"], "'meaning' appears more than once"),
         (("itemTypes", 0, "templates", 0, "hint"), "{{wrod}}", "template 'recognise': there is no field 'wrod'"),
         (("itemTypes", 0, "templates", 2, "answer"), ["gender", "word"], "only 'flip' can have several answers"),
+        (("itemTypes", 0, "templates", 2, "options"), {"form": "plural"}, "template 'gender': 'choice' has no option 'form'"),
+        (("itemTypes", 0, "templates", 2, "options"), {"from": 3}, "option 'from' must be the key of a field"),
+        (("itemTypes", 0, "templates", 2, "options"), {"from": "wrod"}, "there is no field 'wrod'"),
     ],
 )
 def test_mistakes_are_named(path, value, message):

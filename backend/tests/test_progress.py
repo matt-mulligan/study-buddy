@@ -151,6 +151,13 @@ def test_using_the_hint_limits_the_result(client, answer, db, clock):
     assert home(client)["waiting"]["due"] == 3
 
 
+def test_the_response_is_kept(client, answer, db):
+    answer("one:card", "wrong", response="wun")
+    answer("two:card", "right", response="t\0wo")
+    answer("three:card", "right")
+    assert [a["response"] for a in saved(db, "attempts")] == ["wun", "two", None]
+
+
 def test_late_answers_count_for_the_day_they_were_given(client, answer, db, clock):
     clock.now += timedelta(days=3)
     answer("one:card", "wrong", secondsAgo=2 * 86400)

@@ -56,7 +56,7 @@ If each item has more than two facts, define your own item types instead. Each h
       ],
       "templates": [
         { "key": "recognise", "name": "French to English", "type": "flip", "prompt": "{{word}}", "answer": "meaning", "hint": "{{hint-english}}", "explanation": "{{note}}" },
-        { "key": "recall", "name": "English to French", "type": "flip", "prompt": "{{meaning}}", "answer": "word", "hint": "{{hint-french}}", "explanation": "{{note}}" },
+        { "key": "recall", "name": "English to French", "type": "typed", "prompt": "{{meaning}}", "answer": "word", "hint": "{{hint-french}}", "explanation": "{{note}}" },
         { "key": "tenses", "name": "Tenses", "type": "flip", "prompt": "Conjugate {{word}}", "answer": ["present", "future"] }
       ]
     }
@@ -67,6 +67,14 @@ If each item has more than two facts, define your own item types instead. Each h
   ]
 }
 ```
+
+A template's "type" decides how it is asked:
+
+- "flip": shows the answer, and the learner marks themselves. Use it for explanations and anything long, or for several answers at once.
+- "typed": the learner types the answer. Use it for short answers with one clear spelling. Add "options": { "caseSensitive": true } if capitals matter, as in German nouns. If several answers are right, make the answer a "list" field.
+- "choice": the learner picks from options. If the answer is a "choice" field, its "choices" are the options. Otherwise the wrong options are the answers of other items, so do not write any. To write your own, put them in a "list" field and name it, such as "options": { "from": "wrong" }.
+
+Use several types if you can, as choosing is easier than remembering.
 
 "lang" is the language of a field, so that it is read aloud by the right voice. "answer" is one field, or a list of up to 6. "hint" and "explanation" are optional, and can use fields and fixed text just like "prompt".
 

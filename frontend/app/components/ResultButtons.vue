@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Result } from '~/types'
 
-const props = defineProps<{ hintUsed: boolean }>()
+const props = defineProps<{ hintUsed: boolean, suggested?: Result }>()
 defineEmits<{ answer: [result: Result] }>()
 
 const offered = computed(() => RESULTS.filter(r => !(props.hintUsed && r.result === 'right')))
@@ -13,11 +13,12 @@ const offered = computed(() => RESULTS.filter(r => !(props.hintUsed && r.result 
       v-for="({ result, label }, i) in offered"
       :key="result"
       type="button"
-      :class="result"
+      :class="[result, { suggested: result === suggested }]"
       :aria-keyshortcuts="String(i + 1)"
       @click="$emit('answer', result)"
     >
       {{ label }}
+      <span v-if="result === suggested" class="note">Suggested</span>
       <kbd aria-hidden="true">{{ i + 1 }}</kbd>
     </button>
   </div>
@@ -51,6 +52,16 @@ button {
 
 .right {
   color: var(--right);
+}
+
+.suggested {
+  background: color-mix(in srgb, currentColor 16%, var(--surface));
+}
+
+.note {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
 }
 
 kbd {

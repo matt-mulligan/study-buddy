@@ -5,20 +5,22 @@ defineProps<{
   question: Question
   revealed: boolean
   hintUsed: boolean
+  response?: string
   marks: (Result | null)[]
   canSpeak: (phrases: Phrase[]) => boolean
 }>()
 defineEmits<{
   reveal: []
   hint: []
+  respond: [text: string]
   speak: [phrases: Phrase[]]
   mark: [part: number, result: Result]
 }>()
 </script>
 
 <template>
-  <!-- The whole card can be tapped. The button inside does the same for keyboards and screen readers. -->
-  <div class="card" :class="{ hidden: !revealed }" @click="$emit('reveal')">
+  <!-- The whole of a flip card can be tapped. The button inside does the same for keyboards and screen readers. -->
+  <div class="card" :class="[question.type, { hidden: !revealed && question.type === 'flip' }]" @click="$emit('reveal')">
     <span class="label muted" :lang="question.label?.lang">{{ question.label?.text }}</span>
 
     <div class="prompt">
@@ -37,9 +39,28 @@ defineEmits<{
     </div>
 
     <div class="answer" aria-live="polite">
-      <button v-if="!revealed" type="button" class="flip muted">Tap or press space to flip</button>
+      <ChoiceOptions
+        v-if="question.type === 'choice'"
+        :options="question.options"
+        :answer="question.answers[0]!.text"
+        :chosen="response"
+        @choose="$emit('respond', $event)"
+      />
+
+      <TypedAnswer
+        v-else-if="question.typing && !revealed"
+        :typing="question.typing"
+        :lang="question.answers[0]!.lang"
+        @respond="$emit('respond', $event)"
+      />
+
+      <button v-else-if="!revealed" type="button" class="flip muted">Tap or press space to flip</button>
 
       <template v-else-if="question.answers.length === 1">
+        <p v-if="question.typing" class="typed muted">
+          <template v-if="response?.trim()">You typed: <span :lang="question.answers[0]!.lang">{{ response }}</span></template>
+          <template v-else>You left it empty</template>
+        </p>
         <p v-for="answer in question.answers" :key="answer.key" :lang="answer.lang">{{ answer.text }}</p>
         <SpeakButton v-if="canSpeak(question.answers)" label="Read the answer aloud" @speak="$emit('speak', question.answers)" />
       </template>
@@ -120,7 +141,22 @@ defineEmits<{
   border-top: 1px solid var(--border);
 }
 
-.flip,
+.answer:has(form),
+.choice .answer {
+  place-content: center stretch;
+  justify-items: stretch;
+}
+
+.choice {
+  grid-template-rows: auto 1fr auto auto;
+}
+
+.typed p.typed {
+  margin-bottom: 0.25rem;
+  font-size: 1rem;
+}
+
+.flip.muted,
 .show-hint {
   padding: 0.5rem 1rem;
   border: 0;

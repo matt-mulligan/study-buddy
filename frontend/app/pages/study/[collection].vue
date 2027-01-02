@@ -31,11 +31,11 @@ async function load(practise = false) {
 }
 
 const {
-  current, revealed, hintUsed, finished, total, counts, turn, multiPart, marks, allMarked, canUndo,
-  start, reveal, showHint, answer, undo, mark, markNext, submitMarks,
+  current, revealed, hintUsed, finished, total, counts, turn, multiPart, marks, allMarked, canUndo, response, suggested,
+  start, reveal, showHint, respond, continueOn, answer, undo, mark, markNext, submitMarks,
 } = useStudySession({
-  save: (question, given, durationMs, hintUsed) => outbox.save({
-    collection: String(route.params.collection), question: question.id, marks: given, durationMs, hintUsed,
+  save: (question, given) => outbox.save({
+    collection: String(route.params.collection), question: question.id, ...given,
   }),
   undo: outbox.undo,
 })
@@ -92,27 +92,40 @@ function releaseFocus(event: MouseEvent) {
 
 const keys: Record<string, Result> = { 1: 'wrong', 2: 'partial', 3: 'right' }
 
+/** What a key does on the current card, if anything. */
+function actionFor(key: string): (() => void) | undefined {
+  const question = current.value
+  if (key === 'u') return canUndo.value ? undo : undefined
+  if (!question) return
+  if (key === 'r') return () => readCard()
+  if (key === 'h') return showHint
+  if (key === ' ' || key === 'enter') {
+    if (!revealed.value) return reveal
+    if (question.type === 'choice') return () => continueOn()
+    if (suggested.value) return () => answer(suggested.value!)
+    return multiPart.value ? submitMarks : undefined
+  }
+  if (question.type === 'choice') {
+    const option = question.options[Number(key) - 1]
+    if (option) return () => respond(option.text)
+    return key === 'g' && suggested.value === 'right' ? () => continueOn(true) : undefined
+  }
+  const result = keys[key]
+  if (result) return () => multiPart.value ? markNext(result) : answer(result)
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
-  if (event.key.toLowerCase() === 'u') return undo()
-  if (!current.value) return
-  if (event.key === ' ') {
-    // A focused button or link already responds to space by itself.
-    if ((event.target as HTMLElement).closest('button, a')) return
-    event.preventDefault()
-    if (!revealed.value) reveal()
-    else if (multiPart.value) submitMarks()
-  }
-  else if (event.key.toLowerCase() === 'r') {
-    readCard()
-  }
-  else if (event.key.toLowerCase() === 'h') {
-    showHint()
-  }
-  else if (keys[event.key]) {
-    if (multiPart.value) markNext(keys[event.key]!)
-    else answer(keys[event.key]!)
-  }
+  const target = event.target as HTMLElement
+  // Leave typing alone. Enter submits the form by itself.
+  if (target instanceof HTMLInputElement) return
+  // A focused button or link already responds to these by itself.
+  if ([' ', 'Enter'].includes(event.key) && target.closest('button, a')) return
+  const action = actionFor(event.key.toLowerCase())
+  if (!action) return
+  // Otherwise the key would also be typed into the next card's answer.
+  event.preventDefault()
+  action()
 }
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
@@ -156,21 +169,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         This device has no voice for {{ missingVoices.join(' or ') }}, so that text is not read.
       </p>
       <progress :value="finished" :max="total" aria-label="Cards done" />
-      <FlipCard
+      <StudyCard
         :key="turn"
         :question="current"
         :revealed="revealed"
         :hint-used="hintUsed"
+        :response="response"
         :marks="marks"
         :can-speak="canSpeak"
         @reveal="reveal"
         @hint="showHint"
+        @respond="respond"
         @speak="speak($event)"
         @mark="mark"
       />
       <div class="actions">
         <p v-if="revealed && hintUsed" class="note muted">Hint used, so this is partial at most.</p>
-        <ResultButtons v-if="revealed && !multiPart" :hint-used="hintUsed" @answer="answer" />
+        <div v-if="revealed && current.type === 'choice'" class="part-actions">
+          <button v-if="suggested === 'right'" type="button" class="button" aria-keyshortcuts="g" @click="continueOn(true)">I guessed</button>
+          <button type="button" class="button main" @click="continueOn()">Continue</button>
+        </div>
+        <ResultButtons v-else-if="revealed && !multiPart" :hint-used="hintUsed" :suggested="suggested" @answer="answer" />
         <div v-else-if="revealed" class="part-actions">
           <button type="button" class="button" @click="answer('right')">Nailed all</button>
           <button type="button" class="button" :disabled="!allMarked" @click="submitMarks">
@@ -260,6 +279,14 @@ h1 {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
+}
+
+.part-actions .main {
+  grid-column-end: -1;
+}
+
+.part-actions .main:only-child {
+  grid-column-start: 1;
 }
 
 .part-actions .button {

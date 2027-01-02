@@ -24,6 +24,7 @@ from app.schemas import (
 from app.services import auth, files, imports, library, progress
 from app.services.collections import summarise
 from app.services.instructions import instructions
+from app.services.exercises import prepare
 from app.services.questions import pick_session, questions_for
 from app.services.scheduling import waiting
 from app.settings import MAX_BATCH, SetupError, study_settings
@@ -151,7 +152,7 @@ def start_session(
     return StudySession(
         title=names[section] if section else collection.name,
         lang=collection.lang,
-        questions=picked,
+        questions=prepare(collection, picked),
         waiting=waiting((q.id for q in questions if q.id not in ids), schedules, now),
     )
 

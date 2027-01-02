@@ -67,11 +67,14 @@
         {
           "key": "recall",
           "name": "English to German",
-          "type": "flip",
+          "type": "typed",
           "prompt": "{{meaning}}",
           "answer": "word",
           "hint": "{{hint-german}}",
-          "explanation": "{{note}}"
+          "explanation": "{{note}}",
+          "options": {
+            "caseSensitive": true
+          }
         },
         {
           "key": "plural",
@@ -146,7 +149,7 @@
         {
           "key": "recall",
           "name": "English to German",
-          "type": "flip",
+          "type": "typed",
           "prompt": "{{meaning}}",
           "answer": "word"
         },

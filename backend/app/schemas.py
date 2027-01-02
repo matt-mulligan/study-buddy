@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
 from pydantic.alias_generators import to_camel
 
 PLACEHOLDER = re.compile(r"{{\s*([\w-]+)\s*}}")
@@ -82,6 +82,23 @@ def fields_in(text: str | None) -> list[str]:
     return PLACEHOLDER.findall(text or "")
 
 
+# The options each exercise type understands, and what they must be.
+OPTIONS: dict[str, dict[str, tuple[type, str]]] = {
+    "flip": {},
+    "choice": {"from": (str, "the key of a field")},
+    "typed": {"caseSensitive": (bool, "true or false")},
+}
+
+
+def option_problems(template: Template) -> Iterator[str]:
+    known = OPTIONS[template.type]
+    for name, value in template.options.items():
+        if name not in known:
+            yield f"'{template.type}' has no option '{name}'"
+        elif not isinstance(value, known[name][0]):
+            yield f"option '{name}' must be {known[name][1]}"
+
+
 class ItemType(Schema):
     key: Key
     name: Text
@@ -107,11 +124,12 @@ class ItemType(Schema):
             yield from (
                 f"{where}: the hint gives away the answer, as it uses '{key}'" for key in template.answer if key in hint
             )
+            yield from (f"{where}: {problem}" for problem in option_problems(template))
             used = dict.fromkeys(
                 [*template.prompt_fields, *template.answer, *hint, *fields_in(template.explanation)]
             )
-            if "from" in template.options:
-                used[str(template.options["from"])] = None
+            if isinstance(source := template.options.get("from"), str):
+                used[source] = None
             yield from (f"{where}: there is no field '{key}'" for key in used if key not in known)
 
 
@@ -243,6 +261,15 @@ class Answer(Phrase):
     label: str
 
 
+class Typing(Schema):
+    """What is needed to check a typed answer."""
+
+    accepted: list[str]
+    case_sensitive: bool
+    # Letters that may be hard to type, offered as buttons.
+    letters: list[str]
+
+
 class Question(Schema):
     id: str
     item_key: str
@@ -253,6 +280,10 @@ class Question(Schema):
     # Empty if there is none.
     hint: list[Phrase]
     explanation: list[Phrase]
+    # Only for multiple choice. The right one has the same text as the answer.
+    options: list[Phrase] = []
+    # Only for typed answers.
+    typing: Typing | None = None
 
 
 class StudySession(Schema):
@@ -271,6 +302,8 @@ class AttemptRequest(Schema):
     # One for each part of the answer.
     marks: Annotated[list[Result], Field(min_length=1, max_length=MAX_PARTS)]
     hint_used: bool = False
+    # What was typed or chosen. Postgres cannot store null characters.
+    response: Annotated[str, Field(max_length=1000), AfterValidator(lambda v: v.replace("\0", ""))] | None = None
     # How long ago the answer was given. Unlike a time, this does not rely on the device's clock being right.
     seconds_ago: Annotated[float, Field(ge=0, le=365 * 86400)] = 0
     duration_ms: Annotated[int, Field(ge=0, le=86_400_000)] | None = None

@@ -1,6 +1,6 @@
 # Study Buddy: design
 
-Status: build steps 1 to 4 are built. More exercises are next.
+Status: build steps 1 to 5 are built. Editing in the app is next.
 
 ## Goals
 
@@ -52,7 +52,6 @@ study-buddy/
 │   │   ├── main.py    # app and routes
 │   │   ├── models.py  # database tables
 │   │   ├── schemas.py # request, response and import formats
-│   │   ├── grading/   # one module per exercise type
 │   │   └── services/  # sessions, scheduling, import
 │   ├── examples/      # sample collections
 │   ├── migrations/
@@ -63,7 +62,7 @@ study-buddy/
 └── vercel.json        # sends /api/* to the backend, the rest to the frontend
 ```
 
-- **The backend owns all the rules:** login, validation, choosing questions, grading and scheduling. The frontend only displays and collects.
+- **The backend owns all the rules:** login, validation, choosing questions, and scheduling. The frontend displays, collects and checks answers.
 - **The frontend is a static single-page app** (`ssr: false`). Everything is behind a login, so rendering pages on a server adds little and would mean a second server passing cookies along.
 - **One domain.** The browser calls `/api` on the same address, so there is no cross-origin setup. In development, Nuxt passes `/api` to the local backend.
 - **One set of types.** TypeScript types are generated from FastAPI's OpenAPI description. CI fails if they are out of date.
@@ -193,7 +192,7 @@ Attempts are never edited, and only undo removes one. They supply the stats, and
 | Type | How it works | Who decides the result |
 |---|---|---|
 | `flip` | Show the prompt, reveal the answer | You do |
-| `choice` | Pick from several options | The app: `right` or `wrong` only |
+| `choice` | Pick from several options | The app. You can say that you guessed |
 | `typed` | Type the answer | The app, which suggests `partial` for a near miss. You can change it |
 
 ### Results
@@ -276,17 +275,38 @@ The browser's built-in speech reads the question type, prompt and answer. Nothin
 - Text is never read by a voice for another language. Without a matching voice, the speaker button is hidden.
 - Reading automatically is a per-device setting, kept in the browser. The answer is only read after the card is flipped.
 
-**Wrong options for `choice`** come from the first of these that applies:
+### Multiple choice
 
-1. A field on the item, named in `options.from`, for hand-written questions
-2. The answer field's `choices`, such as der/die/das
-3. Answers from other items of the same type, preferring those in the same section, then those sharing a tag
+Tapping an option, or pressing its number, answers the question. The right option is then highlighted, with the explanation. The answer is saved on continuing, so Undo can take back a mistaken tap.
 
-With fewer than two distinct options, the question falls back to `flip`.
+**"I guessed"** is offered after a right answer, and makes it `partial`. Otherwise a pure guess at der/die/das would count as known a third of the time.
 
-**Typed answers** ignore surrounding spaces and, by default, letter case. Case can be made to matter per template, which suits German nouns. An answer field of type `list` accepts any of its values.
+**Wrong options** come from the first of these that applies:
 
-New types are added as a frontend component plus a backend grading module. The data model does not change.
+1. A field on the item, named in `options.from`, for hand-written questions. Up to 5
+2. The answer field's `choices`, such as der/die/das. They stay in the order of the file. Up to 6 options in all
+3. Answers from 3 other items of the same type, preferring those in the same section, then those sharing a tag
+
+Options are shuffled, except for `choices`. Other items are left out if their answer would also be right: if it shares a value with the real answer, or if their prompt asks the same thing. With fewer than two options, the question falls back to `flip`.
+
+### Typed answers
+
+After checking, the app shows what was typed, the right answer and the result buttons, with its suggestion highlighted. Any result can be picked, as the answer may be a valid synonym.
+
+| Suggestion | When |
+|---|---|
+| `right` | The same, ignoring spaces at the ends, closing punctuation and letter case |
+| `partial` | The same apart from accents or case, or a near miss: one letter wrong, missing, extra or swapped with its neighbour. Two in answers of 8 letters or more, none in answers of up to 3 |
+| `wrong` | Anything else, including nothing at all. Different numbers are never a near miss, as 1945 is not nearly 1946 |
+
+- `options.caseSensitive` makes a wrong capital `partial`, which suits German nouns.
+- An answer field of type `list` accepts any of its values.
+- The letters outside A to Z that appear in this field's answers, such as ä and ß, are offered as buttons. None are offered if there are more than 12, as the language then needs its own keyboard.
+- Autocorrect, capitalising and spellcheck are switched off.
+
+### Adding more types
+
+New types are added as a frontend component, plus anything it needs from the backend in `exercises.py`. The data model does not change.
 
 ## Review session
 
@@ -309,7 +329,7 @@ The home screen shows how many are due and new for each collection and section, 
 
 **Saving happens in the background**, so cards move on at once. Answers that could not be sent stay in the browser and are retried in order, with a "not saved yet" note. Each is sent with how long ago it was given, which decides the day it counts for without relying on the device's clock. The backend ignores repeats. An answer for a card that has since been deleted or given different parts is dropped, with a message.
 
-Grading and scheduling happen in the backend. For `choice` and `typed`, the correct answer is only sent to the browser after a response. Another device carries on with whatever is still due, but not with repeats waiting in an unfinished session.
+**Answers are checked in the browser**, so cards respond at once and work without a connection. The right answer is therefore sent with the question. Someone could look it up in the developer tools, but would only be fooling themselves. Scheduling happens in the backend. Another device carries on with whatever is still due, but not with repeats waiting in an unfinished session.
 
 "Today" follows the time zone in the site config.
 
