@@ -4,6 +4,7 @@ import re
 from collections import Counter
 from collections.abc import Iterator
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
 from pydantic.alias_generators import to_camel
@@ -19,6 +20,7 @@ SectionPath = Annotated[
     StringConstraints(pattern=r"^[a-z0-9]+([-_][a-z0-9]+)*(/[a-z0-9]+([-_][a-z0-9]+)*){0,9}$"),
 ]
 ExerciseType = Literal["flip", "choice", "typed"]
+Result = Literal["wrong", "partial", "right"]
 Lang = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z]{2,3}(-[a-zA-Z0-9]+)*$")]
 
 MAX_PARTS = 6
@@ -180,10 +182,19 @@ def repeats(what: str, keys: list[str]) -> Iterator[str]:
 # API responses
 
 
+class Waiting(Schema):
+    """What there is to study now, and how long until there is more."""
+
+    due: int
+    new: int
+    next_due_in_days: int | None
+
+
 class SectionSummary(Schema):
     path: str
     name: str
     question_count: int
+    waiting: Waiting
     children: list["SectionSummary"]
 
 
@@ -192,6 +203,7 @@ class CollectionSummary(Schema):
     name: str
     description: str
     question_count: int
+    waiting: Waiting
     sections: list[SectionSummary]
 
 
@@ -220,6 +232,25 @@ class StudySession(Schema):
     title: str
     lang: str
     questions: list[Question]
+    # What is left once these are answered.
+    waiting: Waiting
+
+
+class AttemptRequest(Schema):
+    # Chosen by the browser, so that sending an answer twice saves it once.
+    id: UUID
+    collection: str
+    question: str
+    # One for each part of the answer.
+    marks: Annotated[list[Result], Field(min_length=1, max_length=MAX_PARTS)]
+    # How long ago the answer was given. Unlike a time, this does not rely on the device's clock being right.
+    seconds_ago: Annotated[float, Field(ge=0, le=365 * 86400)] = 0
+    duration_ms: Annotated[int, Field(ge=0, le=86_400_000)] | None = None
+
+
+class Config(Schema):
+    batch_size: int
+    max_batch_size: int
 
 
 class Sample(Schema):

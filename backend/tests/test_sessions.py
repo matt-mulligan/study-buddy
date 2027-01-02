@@ -1,9 +1,14 @@
+from datetime import UTC, datetime
 from random import Random
 
 import pytest
 
 from app.schemas import Question
 from app.services.questions import SIBLING_GAP, pick_session
+
+
+NOW = datetime.now(UTC)
+
 
 def make(item, template):
     return Question(
@@ -14,7 +19,7 @@ def make(item, template):
 @pytest.mark.parametrize("seed", range(20))
 def test_same_item_is_kept_apart(seed):
     questions = [make(i, t) for i in "abcdefgh" for t in "xy"]
-    picked = pick_session(questions, 16, Random(seed))
+    picked = pick_session(questions, {}, NOW, 16, practise=True, rng=Random(seed))
     assert sorted(q.id for q in picked) == sorted(q.id for q in questions)
     # The last few may have nothing else left to go between them.
     for i, question in enumerate(picked[:-SIBLING_GAP]):
@@ -22,7 +27,7 @@ def test_same_item_is_kept_apart(seed):
 
 
 def test_one_item_still_gives_every_question():
-    assert len(pick_session([make("a", t) for t in "xyz"], 20)) == 3
+    assert len(pick_session([make("a", t) for t in "xyz"], {}, NOW, 20)) == 3
 
 
 def test_collections_endpoint(client, german):
@@ -42,6 +47,7 @@ def test_session_limit(client, german):
     assert len(client.get(url).json()["questions"]) == 20
     assert len(client.get(url, params={"limit": 3}).json()["questions"]) == 3
     assert client.get(url, params={"limit": 0}).status_code == 422
+    assert client.get(url, params={"limit": 501}).status_code == 422
 
 
 @pytest.mark.parametrize("url", ["/api/collections/nope/session", "/api/collections/german-basics/session?section=nope"])

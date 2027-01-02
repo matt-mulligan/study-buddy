@@ -12,7 +12,7 @@ defineProps<{ collection: string, sections: SectionSummary[] }>()
         :to="{ path: `/study/${collection}`, query: { section: section.path } }"
       >
         <span>{{ section.name }}</span>
-        <span class="muted">{{ section.questionCount }}</span>
+        <span class="muted count">{{ describeWaiting(section.waiting) }}</span>
       </NuxtLink>
       <span v-else class="empty muted">{{ section.name }}</span>
       <SectionList
@@ -45,6 +45,10 @@ a,
   padding: 0.6rem 0.5rem;
   border-radius: 0.4rem;
   text-decoration: none;
+}
+
+.count {
+  flex: none;
 }
 
 a:hover {

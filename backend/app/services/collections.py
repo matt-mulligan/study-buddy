@@ -1,9 +1,12 @@
 """Describes a collection's sections and how much there is to study."""
 
-from collections import Counter
+from collections import defaultdict
+from collections.abc import Mapping
+from datetime import datetime
 
 from app.schemas import Collection, CollectionSummary, Section, SectionSummary
-from app.services.questions import templates_for
+from app.services.questions import question_id, templates_for
+from app.services.scheduling import Schedule, waiting
 
 
 def with_parents(path: str) -> list[str]:
@@ -22,17 +25,23 @@ def all_sections(sections: list[Section], used: list[str]) -> list[Section]:
     return [Section(path=path, name=name) for path, name in ordered.items()]
 
 
-def summarise(collection: Collection) -> CollectionSummary:
-    counts: Counter[str | None] = Counter()
+def summarise(collection: Collection, progress: Mapping[str, Schedule], now: datetime) -> CollectionSummary:
+    questions: dict[str | None, list[str]] = defaultdict(list)
     for item in collection.items:
-        questions = len(templates_for(collection, item))
+        ids = [question_id(item, template) for template in templates_for(collection, item)]
         for path in [None, *(with_parents(item.section) if item.section else [])]:
-            counts[path] += questions
+            questions[path] += ids
     sections = all_sections(collection.sections, [i.section for i in collection.items if i.section])
 
     def children_of(parent: str) -> list[SectionSummary]:
         return [
-            SectionSummary(path=s.path, name=s.name, question_count=counts[s.path], children=children_of(s.path))
+            SectionSummary(
+                path=s.path,
+                name=s.name,
+                question_count=len(questions[s.path]),
+                waiting=waiting(questions[s.path], progress, now),
+                children=children_of(s.path),
+            )
             for s in sections
             if s.path.rpartition("/")[0] == parent
         ]
@@ -41,6 +50,7 @@ def summarise(collection: Collection) -> CollectionSummary:
         key=collection.key,
         name=collection.name,
         description=collection.description,
-        question_count=counts[None],
+        question_count=len(questions[None]),
+        waiting=waiting(questions[None], progress, now),
         sections=children_of(""),
     )

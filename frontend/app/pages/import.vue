@@ -109,7 +109,7 @@ function startAgain() {
         <ImportSummary ref="summary" :preview="preview" :remove-missing="removeMissing" />
         <label v-if="!preview.isNew" class="tick">
           <input v-model="removeMissing" type="checkbox" :disabled="busy" @change="check">
-          Also remove anything not in this file
+          Also remove anything not in this file, along with your progress on it
         </label>
         <div class="actions">
           <button type="button" class="button main" :disabled="busy || summary?.nothingToDo" @click="save">

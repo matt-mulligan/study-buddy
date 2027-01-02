@@ -1,6 +1,6 @@
 # Study Buddy: design
 
-Status: draft for review. Nothing described here is built yet.
+Status: build steps 1 to 3 are built. More exercises are next.
 
 ## Goals
 
@@ -78,7 +78,7 @@ A Docker Compose file will run the frontend, backend and Postgres together, for 
 
 ## Data model
 
-Every table also has `id` (UUID), `created_at` and `updated_at`, except `attempts`, which are never edited and have no `updated_at`. Tables are added by the build step that first needs them. Item types, templates and items also have a `position`, to keep the order of the file.
+Every table also has `id` (UUID), `created_at` and `updated_at`, except `attempts`, which are never edited and have no `updated_at`. The browser chooses the `id` of an attempt, so sending one twice saves it once. Tables are added by the build step that first needs them. Item types, templates and items also have a `position`, to keep the order of the file.
 
 ### users
 
@@ -96,9 +96,8 @@ Wrong passwords, by network address. Has no `updated_at`.
 | `key` | text | Stable name used by import, unique per user, e.g. `german-a1` |
 | `name`, `description` | text | |
 | `lang` | text | Language of the prompts, labels and any field without its own `lang`. Defaults to `en` |
-| `settings` | jsonb | Overrides, e.g. new questions per day. Added with scheduling |
 
-The collection is the unit that is imported, exported and shared. The daily limit covers the whole collection, whichever section is studied.
+The collection is the unit that is imported, exported and shared.
 
 ### sections
 
@@ -165,22 +164,26 @@ A template skips any item that has no value for a field it uses. A noun with no 
 
 Unique on `user_id` + `item_id` + `template_id`. No row means the question is new.
 
-Holds the state of an `fsrs` card: `state`, `step`, `stability`, `difficulty`, `due` and `last_review`. Indexed on `user_id` + `due`. Times are stored in UTC.
+Holds what the scheduler needs: `stability`, `difficulty`, `due` and `last_review`. `due` is the start of a day in the site's time zone. Times are stored in UTC. The `state` and `step` of an `fsrs` card are not stored, because scheduling in whole days leaves them always the same.
 
-Review and lapse counts are not part of that state. They come from `attempts`.
+Review and lapse counts come from `attempts`.
+
+Progress belongs to the item and template, so editing or re-importing them keeps it. Deleting an item, template or collection deletes its progress and attempts, and the app says so first.
 
 ### attempts
 
 | Column | Type | Notes |
 |---|---|---|
 | `user_id`, `item_id`, `template_id` | FK | |
+| `answered_at` | timestamp | When the answer was given, which can be before it was saved |
 | `result` | text | `wrong`, `partial` or `right`, for every exercise type |
 | `parts` | jsonb | For multi-part questions, the result of each part by field key |
-| `rating` | text | What the scheduler was given: `again`, `hard` or `good` |
+| `rating` | text | What the scheduler was given: `again`, `hard` or `good`. Null when the answer was practice and changed nothing |
+| `previous` | jsonb | The progress before this answer, for undo. Null if the question was new |
 | `response` | text | What was typed or chosen |
 | `duration_ms` | integer | |
 
-Attempts are append-only. They supply the stats, and allow progress to be rebuilt if the scheduler changes.
+Attempts are never edited, and only undo removes one. They supply the stats, and allow progress to be rebuilt if the scheduler changes.
 
 ## Exercise types
 
@@ -198,9 +201,31 @@ Attempts are append-only. They supply the stats, and allow progress to be rebuil
 | Partially knew it | 2 | `partial` | `hard` | Had the idea but not all of it, such as the spelling |
 | Nailed it | 3 | `right` | `good` | Completely right |
 
-The scheduler treats `hard` as a success and would make the gap longer, which is too generous for a partial answer. So **a partial answer never makes the gap longer**: the next review is the scheduler's date or the previous gap repeated, whichever is sooner. Questions still being learned have no previous gap to repeat, so they use the scheduler's date.
+The scheduler treats `hard` as a success and would make the gap longer, which is too generous for a partial answer. So **a partial answer never makes the gap longer**: the next review is the scheduler's date or the previous gap repeated, whichever is sooner. A new question has no previous gap to repeat, so it uses the scheduler's date.
 
 The scheduler's `easy` rating is not used.
+
+### Scheduling
+
+Questions are scheduled in whole days, with three changes to how `fsrs` works by default:
+
+- **No learning steps.** By default a new question returns 10 minutes after being answered correctly, so finished questions would keep showing as due. The session handles repeats within a day instead.
+- **`wrong` always means tomorrow**, however long the gap was.
+- **The longest gap is 60 days**, set by `max_gap_days`. For every 1,000 questions known well, that is about 17 reviews a day.
+
+| Answers | Days until it returns, after each answer |
+|---|---|
+| Always `right` | 2, 11, 46, 60, 60 |
+| `wrong`, then `right` | 1, 2, 6, 17, 44, 60 |
+| `partial`, then `right` | 1, 5, 17, 50, 60 |
+| `right` three times, `partial`, `right` | 2, 11, 46, 46, 60 |
+| `right` three times, `wrong`, then `right` | 2, 11, 46, 1, 5, 12, 28, 60 |
+
+Real gaps vary slightly, so that questions learned together do not all return together. They never go over the longest gap.
+
+**An answer sets the schedule if the question is new or due.** Any other answer is practice: it is saved, but only `wrong` changes the schedule, bringing the question back tomorrow. Further `wrong` answers on the same day change nothing more. This covers repeats within a session and practising ahead.
+
+A question is due from the start of its due day, in the site's time zone, so one answered in the evening can be reviewed the next morning.
 
 ### Multi-part questions
 
@@ -234,17 +259,26 @@ New types are added as a frontend component plus a backend grading module. The d
 
 ## Review session
 
-1. Gather due questions from the chosen collection or section, including everything below it, then new ones up to the daily limit.
+1. Gather one batch of questions from the chosen collection or section, including everything below it: due ones first, most overdue first, then new ones in file order.
 2. Keep questions about the same item apart, so one does not give away another.
 3. After each answer, save the attempt and the new progress together.
 4. Bring questions back in the same session, depending on the result:
    - `wrong`: after about 5 more questions, or at the end if fewer remain
    - `partial`: once more at the end
    - `right`: finished
+5. At the end, show what is left, and offer another batch. When nothing is due or new, offer to practise anyway.
 
-When a question already in long-term review is repeated after a `partial`, the repeat is practice. It is saved as an attempt, but only a `wrong` answer changes the schedule.
+**There is no daily limit.** Batches can be studied one after another until nothing is due or new, and practice after that is unlimited.
 
-Grading and scheduling happen in the backend. For `choice` and `typed`, the correct answer is only sent to the browser after a response. Every answer is saved immediately, so a session can start on a phone and finish on a desktop.
+**The batch size is chosen on the home screen:** 10, 20, 50, 100, or any number up to 500. It counts questions, not items, so an item with three templates uses three. Repeats within the session are extra. Each device remembers its own choice, and starts from `batch_size`.
+
+The home screen shows how many are due and new for each collection and section, or when the next one is due.
+
+**Undo** takes back the last answer in the session. It removes the attempt and restores the progress saved with it. If another device has rescheduled the question since, undo is refused.
+
+**Saving happens in the background**, so cards move on at once. Answers that could not be sent stay in the browser and are retried in order, with a "not saved yet" note. Each is sent with how long ago it was given, which decides the day it counts for without relying on the device's clock. The backend ignores repeats. An answer for a card that has since been deleted or given different parts is dropped, with a message.
+
+Grading and scheduling happen in the backend. For `choice` and `typed`, the correct answer is only sent to the browser after a response. Another device carries on with whatever is still due, but not with repeats waiting in an unfinished session.
 
 "Today" follows the time zone in the site config.
 
@@ -362,9 +396,15 @@ The import page can copy instructions for an AI, which describe the format and, 
 
 | What | Where |
 |---|---|
-| Site name, theme colours, time zone, default daily limit, enabled exercise types | `backend/study.toml` |
+| Time zone, starting batch size, longest gap. Later: site name, theme colours, enabled exercise types | `backend/study.toml` |
 | `DATABASE_URL`, `APP_PASSWORD`, `SESSION_SECRET` | Environment variables |
-| Sections, item types, templates and collection settings | Database, through import or the app |
+| Sections, item types and templates | Database, through import or the app |
+
+```toml
+timezone = "Australia/Sydney"
+batch_size = 20
+max_gap_days = 60
+```
 
 The frontend reads the settings it needs from `GET /api/config`, so there is only one file to edit.
 
@@ -404,5 +444,4 @@ The database and backend should be in the same region. Prompts and answers are s
 ## Questions to settle
 
 1. **Licence:** MIT is suggested. It lets anyone use, change and host the project.
-2. **New questions per day:** 20 per collection is suggested. This counts questions, not items, so an item with three templates uses three.
-3. **Order of templates:** should harder ones, such as typed recall, wait until the easier one has been learned? The suggestion is no for now, as it can be added later as a template option.
+2. **Order of templates:** should harder ones, such as typed recall, wait until the easier one has been learned? The suggestion is no for now, as it can be added later as a template option.

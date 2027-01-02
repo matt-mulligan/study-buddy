@@ -1,0 +1,10 @@
+# Settings for this site. Changes apply from the next deploy.
+
+# Decides when a new day starts, and so when cards become due.
+timezone = "Australia/Sydney"
+
+# Cards per session, until someone picks their own number on the home screen.
+batch_size = 20
+
+# The longest a card can go without being asked again.
+max_gap_days = 60

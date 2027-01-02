@@ -1,31 +1,10 @@
 import type { Phrase } from '~/types'
 
-const AUTO_READ_KEY = 'study-buddy:auto-read'
-
-// Reading storage can fail, for example when cookies are blocked.
-function loadAutoRead() {
-  try {
-    return localStorage.getItem(AUTO_READ_KEY) === 'on'
-  }
-  catch {
-    return false
-  }
-}
-
-function saveAutoRead(on: boolean) {
-  try {
-    localStorage.setItem(AUTO_READ_KEY, on ? 'on' : 'off')
-  }
-  catch {
-    // It still works until the page is closed.
-  }
-}
-
 /** Reads text aloud using the voices on this device. */
 export function useSpeech() {
   const synth = window.speechSynthesis as SpeechSynthesis | undefined
   const voices = shallowRef<SpeechSynthesisVoice[]>([])
-  const autoRead = ref(loadAutoRead())
+  const autoRead = ref(deviceStore.get('auto-read') === 'on')
   // Browsers may drop speech that nothing refers to, so keep hold of it.
   let speaking: SpeechSynthesisUtterance[] = []
 
@@ -55,7 +34,7 @@ export function useSpeech() {
     speaking.forEach(utterance => synth.speak(utterance))
   }
 
-  watch(autoRead, saveAutoRead)
+  watch(autoRead, on => deviceStore.set('auto-read', on ? 'on' : 'off'))
 
   onMounted(() => {
     loadVoices()

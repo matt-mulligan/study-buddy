@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Config
+         * @description Settings the frontend needs. Anyone can read these.
+         */
+        get: operations["config_api_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/login": {
         parameters: {
             query?: never;
@@ -101,6 +121,40 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Attempt */
+        post: operations["save_attempt_api_attempts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attempts/{attempt_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Undo Attempt */
+        delete: operations["undo_attempt_api_attempts__attempt_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -206,6 +260,27 @@ export interface components {
             /** Label */
             label: string;
         };
+        /** AttemptRequest */
+        AttemptRequest: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Collection */
+            collection: string;
+            /** Question */
+            question: string;
+            /** Marks */
+            marks: ("wrong" | "partial" | "right")[];
+            /**
+             * Secondsago
+             * @default 0
+             */
+            secondsAgo: number;
+            /** Durationms */
+            durationMs?: number | null;
+        };
         /** Change */
         Change: {
             /** Label */
@@ -225,8 +300,16 @@ export interface components {
             description: string;
             /** Questioncount */
             questionCount: number;
+            waiting: components["schemas"]["Waiting"];
             /** Sections */
             sections: components["schemas"]["SectionSummary"][];
+        };
+        /** Config */
+        Config: {
+            /** Batchsize */
+            batchSize: number;
+            /** Maxbatchsize */
+            maxBatchSize: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -350,6 +433,7 @@ export interface components {
             name: string;
             /** Questioncount */
             questionCount: number;
+            waiting: components["schemas"]["Waiting"];
             /** Children */
             children: components["schemas"]["SectionSummary"][];
         };
@@ -361,6 +445,7 @@ export interface components {
             lang: string;
             /** Questions */
             questions: components["schemas"]["Question"][];
+            waiting: components["schemas"]["Waiting"];
         };
         /** ValidationError */
         ValidationError: {
@@ -374,6 +459,18 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * Waiting
+         * @description What there is to study now, and how long until there is more.
+         */
+        Waiting: {
+            /** Due */
+            due: number;
+            /** New */
+            new: number;
+            /** Nextdueindays */
+            nextDueInDays: number | null;
         };
     };
     responses: never;
@@ -400,6 +497,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    config_api_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Config"];
                 };
             };
         };
@@ -506,7 +623,8 @@ export interface operations {
         parameters: {
             query?: {
                 section?: string | null;
-                limit?: number;
+                limit?: number | null;
+                practise?: boolean;
             };
             header?: never;
             path: {
@@ -524,6 +642,66 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["StudySession"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_attempt_api_attempts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttemptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_attempt_api_attempts__attempt_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

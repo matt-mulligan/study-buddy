@@ -112,3 +112,39 @@ class Item(Editable, Base):
     values: Mapped[dict[str, Any]]
     tags: Mapped[list[str]]
     position: Mapped[int]
+
+
+class Progress(Editable, Base):
+    """When a question is next due. A question with no row is new."""
+
+    __tablename__ = "progress"
+    __table_args__ = (UniqueConstraint("item_id", "template_id", "user_id"),)
+
+    user_id: Mapped[UUID] = belongs_to("users")
+    item_id: Mapped[UUID] = belongs_to("items")
+    # Indexed so that deleting templates stays fast. The constraint above covers items.
+    template_id: Mapped[UUID] = mapped_column(ForeignKey("templates.id", ondelete="CASCADE"), index=True)
+    stability: Mapped[float]
+    difficulty: Mapped[float]
+    due: Mapped[datetime]
+    last_review: Mapped[datetime]
+
+
+class Attempt(Base):
+    """One answer. Never edited, and only removed by undo."""
+
+    __tablename__ = "attempts"
+    __table_args__ = (Index(None, "item_id", "template_id", "answered_at"),)
+
+    user_id: Mapped[UUID] = belongs_to("users")
+    item_id: Mapped[UUID] = belongs_to("items")
+    template_id: Mapped[UUID] = mapped_column(ForeignKey("templates.id", ondelete="CASCADE"), index=True)
+    answered_at: Mapped[datetime]
+    result: Mapped[str]
+    parts: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # What the scheduler was given. Empty for practice that changed nothing.
+    rating: Mapped[str | None]
+    # The progress before this answer. Empty if the question was new.
+    previous: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    response: Mapped[str | None]
+    duration_ms: Mapped[int | None]

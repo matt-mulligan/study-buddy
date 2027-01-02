@@ -1,13 +1,19 @@
 <script setup lang="ts">
 import type { CollectionSummary } from '~/types'
 
-const { data: collections, error, refresh } = useApi<CollectionSummary[]>('/api/collections')
+const { data: collections, error, execute, refresh } = useApi<CollectionSummary[]>('/api/collections', { immediate: false })
+const { flush } = useOutbox()
+// Send any last answers first, so that they are counted.
+onMounted(async () => {
+  await flush()
+  await execute()
+})
 
 const call = useApiCall()
 const problem = ref('')
 
 async function remove(collection: CollectionSummary) {
-  if (!confirm(`Delete “${collection.name}” and everything in it? This cannot be undone. Export it first if you might want it back.`)) return
+  if (!confirm(`Delete “${collection.name}” and everything in it, including your progress? This cannot be undone. Exporting it first keeps the cards, but not your progress.`)) return
   problem.value = ''
   try {
     await call(`/api/collections/${collection.key}`, { method: 'DELETE' })
@@ -34,6 +40,7 @@ async function logOut() {
       </div>
     </div>
 
+    <SaveStatus class="message" />
     <p v-if="problem" role="alert" class="message">{{ problem }}</p>
 
     <div v-if="error" role="alert" class="message">
@@ -46,26 +53,30 @@ async function logOut() {
       <NuxtLink class="button" to="/import">Import a collection</NuxtLink>
     </div>
 
-    <section v-for="collection in collections" v-else :key="collection.key">
-      <header>
-        <div>
-          <h2>{{ collection.name }}</h2>
-          <p class="muted">
-            {{ collection.description }}
-            <template v-if="collection.description"> · </template>{{ collection.questionCount }} cards
-          </p>
-        </div>
-        <NuxtLink v-if="collection.questionCount" class="button" :to="`/study/${collection.key}`" :aria-label="`Study ${collection.name}`">
-          Study
-        </NuxtLink>
-      </header>
-      <SectionList v-if="collection.sections.length" :collection="collection.key" :sections="collection.sections" />
-      <footer>
-        <NuxtLink :to="{ path: '/import', query: { to: collection.key } }" :aria-label="`Add to ${collection.name}`">Add</NuxtLink>
-        <a :href="`/api/collections/${collection.key}/export`" :aria-label="`Export ${collection.name}`" download>Export</a>
-        <button type="button" :aria-label="`Delete ${collection.name}`" @click="remove(collection)">Delete</button>
-      </footer>
-    </section>
+    <template v-else>
+      <BatchSize />
+      <section v-for="collection in collections" :key="collection.key">
+        <header>
+          <div>
+            <h2>{{ collection.name }}</h2>
+            <p v-if="collection.description" class="muted">{{ collection.description }}</p>
+            <p>
+              <strong>{{ describeWaiting(collection.waiting) }}</strong>{{ ' ' }}
+              <span class="muted">({{ collection.questionCount }} cards)</span>
+            </p>
+          </div>
+          <NuxtLink v-if="collection.questionCount" class="button" :to="`/study/${collection.key}`" :aria-label="`Study ${collection.name}`">
+            Study
+          </NuxtLink>
+        </header>
+        <SectionList v-if="collection.sections.length" :collection="collection.key" :sections="collection.sections" />
+        <footer>
+          <NuxtLink :to="{ path: '/import', query: { to: collection.key } }" :aria-label="`Add to ${collection.name}`">Add</NuxtLink>
+          <a :href="`/api/collections/${collection.key}/export`" :aria-label="`Export ${collection.name}`" download>Export</a>
+          <button type="button" :aria-label="`Delete ${collection.name}`" @click="remove(collection)">Delete</button>
+        </footer>
+      </section>
+    </template>
   </main>
 </template>
 

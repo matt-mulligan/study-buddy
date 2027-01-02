@@ -17,6 +17,10 @@ make build
 
 The local password is `study-buddy`. Change it in `backend/.env`.
 
+## Settings
+
+`backend/study.toml` sets the time zone, the starting number of cards per session, and the longest gap between reviews. **Set `timezone` to your own**, as it decides when cards become due.
+
 ## Deploying
 
 The app needs these environment variables:

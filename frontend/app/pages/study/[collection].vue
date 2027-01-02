@@ -1,18 +1,50 @@
 <script setup lang="ts">
+import type { FetchError } from 'ofetch'
 import type { Phrase, Result, StudySession } from '~/types'
 
 const route = useRoute()
-const { data, error, status, refresh } = useApi<StudySession>(
-  () => `/api/collections/${encodeURIComponent(String(route.params.collection))}/session`,
-  { query: { section: route.query.section }, key: route.fullPath },
-)
+const call = useApiCall()
+const outbox = useOutbox()
+const url = `/api/collections/${encodeURIComponent(String(route.params.collection))}`
+const { section } = route.query
+
+const data = shallowRef<StudySession>()
+const error = shallowRef<FetchError>()
+const loading = ref(true)
+const practising = ref(false)
+
+async function load(practise = false) {
+  loading.value = true
+  error.value = undefined
+  practising.value = practise
+  try {
+    // Answers that have not arrived yet would come straight back as due.
+    await outbox.flush()
+    const limit = parseBatchSize(deviceStore.get('batch-size'), Infinity) ?? undefined
+    data.value = await call<StudySession>(`${url}/session`, { query: { section, limit, practise } })
+    start(data.value.questions)
+  }
+  catch (reason) {
+    error.value = reason as FetchError
+  }
+  loading.value = false
+}
+
 const {
-  current, revealed, finished, total, counts, turn, multiPart, marks, allMarked,
-  start, reveal, answer, mark, markNext, submitMarks,
-} = useStudySession()
+  current, revealed, finished, total, counts, turn, multiPart, marks, allMarked, canUndo,
+  start, reveal, answer, undo, mark, markNext, submitMarks,
+} = useStudySession({
+  save: (question, given, durationMs) => outbox.save({
+    collection: String(route.params.collection), question: question.id, marks: given, durationMs,
+  }),
+  undo: outbox.undo,
+})
 const { available, autoRead, canSpeak, speak, stop } = useSpeech()
 
-watch(data, session => session && start(session.questions), { immediate: true })
+const waiting = computed(() => data.value?.waiting)
+const moreWaiting = computed(() => Boolean(waiting.value?.due || waiting.value?.new))
+
+onMounted(() => load())
 useHead({ title: () => data.value ? `${data.value.title} · Study Buddy` : 'Study Buddy' })
 
 // Languages on the current card that this device cannot read.
@@ -56,7 +88,9 @@ function releaseFocus(event: MouseEvent) {
 const keys: Record<string, Result> = { 1: 'wrong', 2: 'partial', 3: 'right' }
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || !current.value) return
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.key.toLowerCase() === 'u') return undo()
+  if (!current.value) return
   if (event.key === ' ') {
     // A focused button or link already responds to space by itself.
     if ((event.target as HTMLElement).closest('button, a')) return
@@ -81,7 +115,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   <main class="page study" @click="releaseFocus">
     <header>
       <NuxtLink to="/">← Collections</NuxtLink>
-      <span v-if="current" class="muted">{{ finished }} of {{ total }} done</span>
+      <button v-if="canUndo && !loading" type="button" class="undo" aria-label="Undo last answer" aria-keyshortcuts="u" @click="undo">
+        Undo
+      </button>
+      <span v-if="current && !loading" class="muted">
+        {{ practising ? 'Practice · ' : '' }}{{ finished }} of {{ total }} done
+      </span>
     </header>
 
     <div v-if="error" role="alert" class="centre">
@@ -92,11 +131,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <template v-else>
         <h1>Something went wrong</h1>
         <p>These cards could not be loaded.</p>
-        <button class="button" @click="refresh()">Try again</button>
+        <button class="button" @click="load(practising)">Try again</button>
       </template>
     </div>
 
-    <p v-else-if="status !== 'success'" class="centre muted">Loading…</p>
+    <p v-else-if="loading" class="centre muted">Loading…</p>
 
     <template v-else-if="current">
       <div class="title">
@@ -130,19 +169,31 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </div>
     </template>
 
+    <div v-else-if="!total && waiting?.nextDueInDays" class="centre">
+      <h1>Nothing to study right now</h1>
+      <p>{{ describeWaiting(waiting) }}.</p>
+      <button class="button" @click="load(true)">Practise anyway</button>
+      <NuxtLink class="button" to="/">Collections</NuxtLink>
+    </div>
+
     <p v-else-if="!total" class="centre">There are no cards to study here yet.</p>
 
     <div v-else class="centre">
-      <h1>All done</h1>
+      <h1>{{ moreWaiting ? 'Session done' : 'All done' }}</h1>
       <p>You studied {{ total }} {{ total === 1 ? 'card' : 'cards' }}. First time round:</p>
       <dl>
         <div><dt>Nailed it</dt><dd>{{ counts.right }}</dd></div>
         <div><dt>Partially knew it</dt><dd>{{ counts.partial }}</dd></div>
         <div><dt>Didn’t know it</dt><dd>{{ counts.wrong }}</dd></div>
       </dl>
-      <button class="button" @click="refresh()">Study again</button>
+      <p v-if="moreWaiting">Still to go: {{ describeWaiting(waiting!) }}.</p>
+      <p v-else-if="!practising">That’s everything for now.</p>
+      <button v-if="moreWaiting && !practising" class="button" @click="load()">Keep going</button>
+      <button v-else class="button" @click="load(true)">{{ practising ? 'Practise more' : 'Practise anyway' }}</button>
       <NuxtLink class="button" to="/">Collections</NuxtLink>
     </div>
+
+    <SaveStatus />
   </main>
 </template>
 
@@ -203,6 +254,14 @@ h1 {
 .part-actions .button {
   min-height: 3.5rem;
   font-weight: 600;
+}
+
+.undo {
+  margin: -0.5rem 0;
+  padding: 0.5rem 1rem;
+  border: 0;
+  background: none;
+  color: var(--accent);
 }
 
 progress {

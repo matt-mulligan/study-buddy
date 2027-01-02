@@ -1,4 +1,5 @@
 import copy
+from datetime import UTC, datetime
 
 import pytest
 
@@ -90,7 +91,7 @@ def test_section_includes_everything_below_but_not_similar_names():
 
 
 def test_summary_builds_the_section_tree():
-    summary = summarise(Collection.model_validate(SAMPLE))
+    summary = summarise(Collection.model_validate(SAMPLE), {}, datetime.now(UTC))
     assert [(s.path, s.question_count) for s in summary.sections] == [("a", 3), ("ab", 1)]
     assert [s.path for s in summary.sections[0].children] == ["a/b"]
 

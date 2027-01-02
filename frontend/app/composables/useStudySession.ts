@@ -1,12 +1,21 @@
 import type { Question, Result } from '~/types'
 
-export function useStudySession() {
+interface Recorder {
+  /** Saves an answer, with one mark for each part. Gives the id needed to undo it. */
+  save: (question: Question, marks: Result[], durationMs: number) => string
+  undo: (id: string) => void
+}
+
+export function useStudySession(recorder: Recorder) {
   const state = ref(startStudy([]))
   const revealed = ref(false)
   /** The mark for each part of a multi-part question. */
   const marks = ref<(Result | null)[]>([])
   /** Goes up with every card shown, as the same card can come up twice in a row. */
   const turn = ref(0)
+  /** What to go back to if the last answer is undone. */
+  const last = shallowRef<{ id: string, state: typeof state.value, marks: (Result | null)[] }>()
+  let shownAt = 0
 
   const current = computed(() => state.value.queue[0]?.question)
   const finished = computed(() => state.value.total - state.value.queue.length)
@@ -14,15 +23,18 @@ export function useStudySession() {
   const counts = computed(() => countResults(state.value))
   const multiPart = computed(() => (current.value?.answers.length ?? 0) > 1)
   const allMarked = computed(() => marks.value.every(m => m !== null))
+  const canUndo = computed(() => last.value !== undefined)
 
   function show(next: typeof state.value) {
     state.value = next
     revealed.value = false
     marks.value = current.value?.answers.map(() => null) ?? []
     turn.value++
+    shownAt = Date.now()
   }
 
   function start(questions: Question[]) {
+    last.value = undefined
     show(startStudy(questions))
   }
 
@@ -30,9 +42,28 @@ export function useStudySession() {
     if (current.value) revealed.value = true
   }
 
+  function record(given: Result[]) {
+    const question = current.value
+    if (!question || !revealed.value) return
+    const durationMs = Math.min(Math.max(Date.now() - shownAt, 0), 86_400_000)
+    last.value = { id: recorder.save(question, given, durationMs), state: state.value, marks: marks.value }
+    show(answerCurrent(state.value, overallResult(given)))
+  }
+
   /** Gives one result for the whole card and moves on. */
   function answer(result: Result) {
-    if (revealed.value) show(answerCurrent(state.value, result))
+    record(marks.value.map(() => result))
+  }
+
+  /** Takes back the last answer, and shows that card's answer again. */
+  function undo() {
+    if (!last.value) return
+    const { id, state: before, marks: given } = last.value
+    last.value = undefined
+    recorder.undo(id)
+    show(before)
+    revealed.value = true
+    marks.value = given
   }
 
   function mark(part: number, result: Result) {
@@ -45,11 +76,11 @@ export function useStudySession() {
   }
 
   function submitMarks() {
-    if (allMarked.value) answer(overallResult(marks.value as Result[]))
+    if (allMarked.value) record(marks.value as Result[])
   }
 
   return {
-    current, revealed, finished, total, counts, turn, multiPart, marks, allMarked,
-    start, reveal, answer, mark, markNext, submitMarks,
+    current, revealed, finished, total, counts, turn, multiPart, marks, allMarked, canUndo,
+    start, reveal, answer, undo, mark, markNext, submitMarks,
   }
 }

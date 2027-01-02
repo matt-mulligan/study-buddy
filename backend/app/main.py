@@ -9,8 +9,10 @@ from pydantic import Field
 
 from app.database import Database
 from app.schemas import (
+    AttemptRequest,
     Collection,
     CollectionSummary,
+    Config,
     ImportConfirmation,
     ImportPreview,
     ImportRequest,
@@ -19,16 +21,17 @@ from app.schemas import (
     Schema,
     StudySession,
 )
-from app.services import auth, files, imports, library
+from app.services import auth, files, imports, library, progress
 from app.services.collections import summarise
 from app.services.instructions import instructions
 from app.services.questions import pick_session, questions_for
-from app.settings import SetupError
+from app.services.scheduling import waiting
+from app.settings import MAX_BATCH, SetupError, study_settings
 
 logger = logging.getLogger(__name__)
 
 # Everything else needs a login, including the API docs.
-OPEN_PATHS = {"/api/health", "/api/login", "/api/logout"}
+OPEN_PATHS = {"/api/health", "/api/config", "/api/login", "/api/logout"}
 
 app = FastAPI(
     title="Study Buddy",
@@ -88,6 +91,12 @@ def health() -> Health:
     return Health(status="ok", region=os.getenv("VERCEL_REGION", "local"))
 
 
+@app.get("/api/config")
+def config() -> Config:
+    """Settings the frontend needs. Anyone can read these."""
+    return Config(batch_size=study_settings().batch_size, max_batch_size=MAX_BATCH)
+
+
 class Login(Schema):
     password: Annotated[str, Field(max_length=1000)]
 
@@ -110,7 +119,9 @@ def log_out(response: Response) -> None:
 
 @app.get("/api/collections")
 def list_collections(db: Database, user_id: CurrentUser) -> list[CollectionSummary]:
-    return [summarise(c) for c in library.load_all(db, user_id)]
+    schedules = progress.load(db, user_id)
+    now = progress.current_time()
+    return [summarise(c, schedules.get(c.key, {}), now) for c in library.load_all(db, user_id)]
 
 
 @app.delete("/api/collections/{key}", status_code=204)
@@ -123,17 +134,46 @@ def delete_collection(key: str, db: Database, user_id: CurrentUser) -> None:
 @app.get("/api/collections/{key}/session")
 def start_session(
     collection: RequestedCollection,
+    db: Database,
+    user_id: CurrentUser,
     section: str | None = None,
-    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    limit: Annotated[int | None, Query(ge=1, le=MAX_BATCH)] = None,
+    practise: bool = False,
 ) -> StudySession:
     names = {s.path: s.name for s in collection.sections}
     if section is not None and section not in names:
         raise HTTPException(404, "There is no such section")
+    schedules = progress.load(db, user_id, collection.key).get(collection.key, {})
+    now = progress.current_time()
+    questions = questions_for(collection, section)
+    picked = pick_session(questions, schedules, now, limit or study_settings().batch_size, practise=practise)
+    ids = {q.id for q in picked}
     return StudySession(
         title=names[section] if section else collection.name,
         lang=collection.lang,
-        questions=pick_session(questions_for(collection, section), limit),
+        questions=picked,
+        waiting=waiting((q.id for q in questions if q.id not in ids), schedules, now),
     )
+
+
+@app.post("/api/attempts", status_code=204)
+def save_attempt(request: AttemptRequest, db: Database, user_id: CurrentUser) -> None:
+    try:
+        progress.add_attempt(db, user_id, request)
+    except progress.UnknownQuestion:
+        raise HTTPException(404, "That card no longer exists") from None
+    except progress.PartsChanged:
+        raise HTTPException(409, "That card has changed since you answered it") from None
+    db.commit()
+
+
+@app.delete("/api/attempts/{attempt_id}", status_code=204)
+def undo_attempt(attempt_id: UUID, db: Database, user_id: CurrentUser) -> None:
+    try:
+        progress.undo_attempt(db, user_id, attempt_id)
+    except progress.AnsweredSince:
+        raise HTTPException(409, "That card has been answered again since") from None
+    db.commit()
 
 
 @app.get("/api/collections/{key}/export")

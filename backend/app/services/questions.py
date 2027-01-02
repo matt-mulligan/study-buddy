@@ -1,8 +1,11 @@
 """Turns items and templates into questions, and picks a session's worth."""
 
+from collections.abc import Mapping
+from datetime import datetime
 from random import Random
 
 from app.schemas import PLACEHOLDER, Answer, Collection, Item, ItemType, Phrase, Question, Template
+from app.services.scheduling import Schedule
 
 # Exercise types the app can show so far. Templates of other types are skipped.
 SUPPORTED = {"flip"}
@@ -30,6 +33,10 @@ def templates_for(collection: Collection, item: Item) -> list[Template]:
     ]
 
 
+def question_id(item: Item, template: Template) -> str:
+    return f"{item.key}:{template.key}"
+
+
 def in_section(item: Item, section: str | None) -> bool:
     return section is None or f"{item.section or ''}/".startswith(f"{section}/")
 
@@ -52,7 +59,7 @@ def build_question(collection: Collection, item: Item, item_type: ItemType, temp
         if piece
     ]
     return Question(
-        id=f"{item.key}:{template.key}",
+        id=question_id(item, template),
         item_key=item.key,
         type=template.type,
         label=Phrase(text=template.name, lang=collection.lang) if template.name else None,
@@ -64,11 +71,28 @@ def build_question(collection: Collection, item: Item, item_type: ItemType, temp
     )
 
 
-def pick_session(questions: list[Question], limit: int, rng: Random | None = None) -> list[Question]:
-    """A random selection, with questions about the same item kept apart."""
+def pick_session(
+    questions: list[Question],
+    progress: Mapping[str, Schedule],
+    now: datetime,
+    limit: int,
+    *,
+    practise: bool = False,
+    rng: Random | None = None,
+) -> list[Question]:
+    """What is due, most overdue first, then new questions in the order of the file.
+
+    Practising picks from everything at random instead.
+    """
     shuffled = list(questions)
     (rng or Random()).shuffle(shuffled)
-    return spread_out(shuffled[:limit])
+    if practise:
+        return spread_out(shuffled[:limit])
+    due = [q for q in shuffled if q.id in progress and progress[q.id].due <= now]
+    # Many are due on the same day. Those stay shuffled, so the order gives nothing away.
+    due.sort(key=lambda q: progress[q.id].due)
+    new = [q for q in questions if q.id not in progress]
+    return spread_out([*due, *new][:limit])
 
 
 def spread_out(questions: list[Question]) -> list[Question]:
@@ -77,11 +101,9 @@ def spread_out(questions: list[Question]) -> list[Question]:
     while waiting:
         # Take the first question whose item was not just seen. If they all were,
         # take the one whose item was seen longest ago.
-        def last_seen(q: Question) -> int:
-            recent = [p.item_key for p in ordered[-SIBLING_GAP:]]
-            return recent[::-1].index(q.item_key) if q.item_key in recent else SIBLING_GAP
-
-        chosen = max(waiting, key=last_seen)
+        recent = [q.item_key for q in ordered[-SIBLING_GAP:]][::-1]
+        fresh = (q for q in waiting if q.item_key not in recent)
+        chosen = next(fresh, None) or max(waiting, key=lambda q: recent.index(q.item_key))
         waiting.remove(chosen)
         ordered.append(chosen)
     return ordered
